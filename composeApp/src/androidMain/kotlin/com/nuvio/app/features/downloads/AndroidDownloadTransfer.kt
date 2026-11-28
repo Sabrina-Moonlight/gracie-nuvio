@@ -11,6 +11,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -20,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -135,6 +138,9 @@ internal fun parseDownloadContentRange(value: String): Pair<Long, Long?>? {
 }
 
 private const val P2P_DOWNLOAD_STALL_TIMEOUT_MS = 4 * 60 * 1_000L
+// Gracie: si no llegan datos en este tiempo, se reconecta (y cada 2 veces se pide un stream nuevo).
+private const val P2P_DOWNLOAD_RECONNECT_AFTER_MS = 45_000L
+private const val P2P_DOWNLOAD_MAX_RECONNECTS = 12
 
 /**
  * Downloads a torrent with a **dedicated** NuvioEngine instance (separate from playback).
@@ -195,7 +201,7 @@ internal suspend fun transferAndroidP2pDownload(
             filenameHint = item.p2pFilenameHint,
         )
         streamId = stream.id
-        val localUrl = stream.url
+        var localUrl = stream.url
 
         // El motor es de streaming: solo descarga lo que alguien lee. Por eso se lee el archivo
         // desde el principio y se guarda mientras llega (si solo se esperara, se frena a medias).
@@ -218,9 +224,23 @@ internal suspend fun transferAndroidP2pDownload(
         )
         // Si se pausa o cancela, se corta la lectura bloqueada al momento.
         val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { call.cancel() }
+        val lastDataAt = AtomicLong(System.currentTimeMillis())
+        val stalled = AtomicBoolean(false)
+        var reconnects = 0
+        val watchdog = launch {
+            while (isActive) {
+                delay(5_000L)
+                if (System.currentTimeMillis() - lastDataAt.get() > P2P_DOWNLOAD_RECONNECT_AFTER_MS) {
+                    stalled.set(true)
+                    call.cancel()
+                    lastDataAt.set(System.currentTimeMillis())
+                }
+            }
+        }
         try {
             while (true) {
                 var retryFromZero = false
+                try {
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
                         retryFromZero = true
@@ -249,6 +269,8 @@ internal suspend fun transferAndroidP2pDownload(
                                 if (size == -1) break
                                 output.write(buffer, 0, size)
                                 copied += size
+                                lastDataAt.set(System.currentTimeMillis())
+                                reconnects = 0
                                 onProgress(copied, total)
                             }
                             output.fd.sync()
@@ -259,6 +281,33 @@ internal suspend fun transferAndroidP2pDownload(
                         throw IOException("Torrent download ended before all bytes were received")
                     }
                 }
+                } catch (error: IOException) {
+                    ensureActive()
+                    if (!stalled.get()) throw error
+                    stalled.set(false)
+                    reconnects++
+                    if (reconnects > P2P_DOWNLOAD_MAX_RECONNECTS) {
+                        throw IOException("Torrent download stalled", error)
+                    }
+                    if (reconnects % 2 == 0) {
+                        val tid = torrentId ?: throw error
+                        streamId?.let { id -> runCatching { engine.stopStream(id) } }
+                        val fresh = engine.prepareStream(
+                            torrentId = tid,
+                            fileIndex = item.p2pFileIdx,
+                            filenameHint = item.p2pFilenameHint,
+                        )
+                        streamId = fresh.id
+                        localUrl = fresh.url
+                    }
+                    offset = if (partial.isFile) partial.length() else 0L
+                    lastDataAt.set(System.currentTimeMillis())
+                    call = client.newCall(
+                        Request.Builder().url(localUrl).header("Accept-Encoding", "identity")
+                            .apply { if (offset > 0L) header("Range", "bytes=$offset-") }.build(),
+                    )
+                    continue
+                }
                 if (!retryFromZero) break
                 restarted = true
                 offset = 0L
@@ -268,6 +317,7 @@ internal suspend fun transferAndroidP2pDownload(
                 )
             }
         } finally {
+            watchdog.cancel()
             cancelHook?.dispose()
         }
         partial

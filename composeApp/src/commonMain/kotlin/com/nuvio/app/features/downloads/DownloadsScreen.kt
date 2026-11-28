@@ -242,7 +242,9 @@ private fun LazyListScope.downloadsRootContent(
         return
     }
 
-    val activeItems = items.filter { it.status != DownloadStatus.Completed }
+    val activeItems = items
+        .filter { it.status != DownloadStatus.Completed }
+        .sortedWith(compareBy<DownloadItem> { it.createdAtEpochMs }.then(downloadSeriesEpisodeComparator))
     val entries = items.downloadedEntries()
 
     item(key = "summary") {

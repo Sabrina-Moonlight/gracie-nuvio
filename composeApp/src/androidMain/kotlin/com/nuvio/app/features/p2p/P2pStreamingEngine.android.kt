@@ -296,6 +296,12 @@ actual object P2pStreamingEngine {
                 "start request=$requestSequence phase=route_ready elapsedMs=${elapsedSince(startedAtMs)} " +
                     "generation=$generation stream=${diagnosticId(stream.id)}",
             )
+            // Gracie: al empezar un capitulo nuevo se borra lo guardado de los anteriores.
+            // Lo del capitulo que suena queda protegido por el motor.
+            scope.launch {
+                runCatching { resolvedEngine.reclaimDiskCache(0L) }
+                    .onFailure { Log.w(TAG, "Could not clear old torrent cache", it) }
+            }
             stream.url
         } catch (cancellation: CancellationException) {
             Log.w(
