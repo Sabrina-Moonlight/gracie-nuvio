@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -148,7 +150,19 @@ private const val P2P_DOWNLOAD_MAX_RECONNECTS = 12
  * Always uses the Fast torrent profile. Upload follows the user's P2P setting (as in streaming).
  * Playback can use its own engine at the same time.
  */
+// Un solo motor torrent a la vez: varios juntos se pisan la carpeta de estado y se quedan en 0 B.
+private val p2pDownloadLock = Mutex()
+
 internal suspend fun transferAndroidP2pDownload(
+    context: Context,
+    item: DownloadItem,
+    directory: File,
+    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+): File = p2pDownloadLock.withLock {
+    transferAndroidP2pDownloadLocked(context, item, directory, onProgress)
+}
+
+private suspend fun transferAndroidP2pDownloadLocked(
     context: Context,
     item: DownloadItem,
     directory: File,
@@ -190,8 +204,11 @@ internal suspend fun transferAndroidP2pDownload(
     var streamId: String? = null
     var torrentId: String? = null
     try {
-        val magnet = item.sourceUrl.takeIf { it.startsWith("magnet:", ignoreCase = true) }
-            ?: buildP2pMagnetUri(infoHash, item.p2pTrackers)
+        // Igual que el streaming: se añaden los trackers por defecto, si no casi no hay peers.
+        val magnet = buildP2pMagnetUri(
+            infoHash,
+            (com.nuvio.app.features.p2p.P2pStreamingEngine.DEFAULT_TRACKERS + item.p2pTrackers).distinct(),
+        )
         torrentId = engine.addMagnet(magnet)
         ensureActive()
 

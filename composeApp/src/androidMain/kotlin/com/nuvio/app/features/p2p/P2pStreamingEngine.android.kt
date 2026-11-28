@@ -839,7 +839,7 @@ actual object P2pStreamingEngine {
     private fun diagnosticMessage(value: String?): String =
         value?.replace('\n', ' ')?.replace('\r', ' ')?.take(160) ?: "none"
 
-    private val DEFAULT_TRACKERS = listOf(
+    internal val DEFAULT_TRACKERS = listOf(
         "udp://zer0day.ch:1337/announce",
         "udp://tracker.publictracker.xyz:6969/announce",
         "udp://tracker.opentrackr.org:1337/announce",
