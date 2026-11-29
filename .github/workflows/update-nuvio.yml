@@ -9,15 +9,23 @@ name: Update Nuvio
 #  - lo que tú quitaste (iPhone, escritorio, scripts, idiomas) -> no se vuelve a traer
 # Todo se guarda en la rama actualizacion-<version>. main no cambia hasta que tú la fusiones.
 # No toca: .github, 0-sort-uploads, gracie-nuvio, claude.md, ambos.md, grok.md, AGENTS.md, LICENSE, llaves de firma.
+# AUTOMÁTICO: no hace falta escribir nada. Busca solo la última versión de Nuvio (incluye pre-release),
+# la compara con BASE-NUVIO.txt y, si hay una nueva, mezcla y ABRE EL PULL REQUEST.
+# Si no hay versión nueva, o ya existe su rama, no hace nada. Corre solo una vez al día,
+# y también puedes lanzarlo a mano (Run workflow) sin rellenar nada.
+# Si hay choques, el pull request se abre como BORRADOR (no fusionar hasta arreglarlos).
+# Requisito (una sola vez): Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 on:
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       version_nueva:
-        description: 'Versión nueva de Nuvio (etiqueta), ej: 0.6.11-beta'
-        required: true
+        description: 'OPCIONAL. Vacío = la última de Nuvio. Solo si quieres otra, ej: 1.1.0-beta.2'
+        required: false
         type: string
       version_vieja:
-        description: 'Versión base actual, ej: 0.6.10-beta (si lo dejas vacío se lee BASE-NUVIO.txt)'
+        description: 'OPCIONAL. Vacío = se lee BASE-NUVIO.txt'
         required: false
         type: string
       reiniciar:
@@ -28,6 +36,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: unzip-main
@@ -40,8 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Preparar versiones y rama
+      - name: Buscar la última versión y preparar rama
         env:
+          GH_TOKEN: ${{ github.token }}
           NUEVA: ${{ inputs.version_nueva }}
           VIEJA: ${{ inputs.version_vieja }}
           REINICIAR: ${{ inputs.reiniciar }}
@@ -50,19 +60,31 @@ jobs:
           [ -d composeApp ] || { echo "::error::No veo la carpeta composeApp. Lanza el workflow desde la rama main de Gracie."; exit 1; }
           if [ -z "${VIEJA:-}" ]; then
             if [ -f BASE-NUVIO.txt ]; then VIEJA=$(head -n1 BASE-NUVIO.txt | tr -d '[:space:]'); else
-              echo "::error::Escribe version_vieja (ej. 0.6.10-beta): no existe BASE-NUVIO.txt."; exit 1; fi
+              echo "::error::No existe BASE-NUVIO.txt: lanza a mano y escribe version_vieja."; exit 1; fi
           fi
-          BR="actualizacion-${NUEVA%-beta}"
+          if [ -z "${NUEVA:-}" ]; then
+            NUEVA=$(gh api "repos/NuvioMedia/NuvioMobile/releases?per_page=30" --jq '[.[] | select(.draft | not)][0].tag_name' 2>/dev/null || true)
+            if [ -z "$NUEVA" ] || [ "$NUEVA" = "null" ]; then
+              NUEVA=$(gh api "repos/NuvioMedia/NuvioMobile/tags?per_page=1" --jq '.[0].name' 2>/dev/null || true)
+            fi
+            [ -n "$NUEVA" ] && [ "$NUEVA" != "null" ] || { echo "::error::No pude leer la última versión de NuvioMedia/NuvioMobile."; exit 1; }
+          fi
+          BR="actualizacion-$(printf '%s' "$NUEVA" | sed 's/^v//; s/[^A-Za-z0-9._-]/-/g')"
+          echo "Base: $VIEJA  ->  Última de Nuvio: $NUEVA  ->  rama: $BR"
+          if [ "${NUEVA#v}" = "${VIEJA#v}" ] && [ "$REINICIAR" != "true" ]; then
+            echo "Ya estás en la última versión de Nuvio ($NUEVA). Nada que hacer." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+          fi
           if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1 && [ "$REINICIAR" != "true" ]; then
-            echo "::error::La rama $BR ya existe. Si quieres empezar de cero, marca 'reiniciar'. Si no, no la pises: ahí puede haber trabajo tuyo."; exit 1
+            echo "La rama $BR ya existe (ya se hizo esta actualización). No la toco. Para empezar de cero, lanza a mano con 'reiniciar'." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
           fi
           echo "VIEJA=$VIEJA" >> "$GITHUB_ENV"
+          echo "NUEVA=$NUEVA" >> "$GITHUB_ENV"
           echo "BR=$BR" >> "$GITHUB_ENV"
-          echo "Base: $VIEJA  ->  Nueva: $NUEVA  ->  rama: $BR"
 
       - name: Bajar las dos versiones de Nuvio
-        env:
-          NUEVA: ${{ inputs.version_nueva }}
+        if: env.SKIP != '1'
         run: |
           set -eu
           bajar() {  # $1=version  $2=carpeta destino
@@ -82,8 +104,7 @@ jobs:
           bajar "$NUEVA" /tmp/NEW
 
       - name: Mezclar los 3 lados
-        env:
-          NUEVA: ${{ inputs.version_nueva }}
+        if: env.SKIP != '1'
         run: |
           set -eu
           git checkout -B "$BR"
@@ -259,27 +280,42 @@ jobs:
           open(STATE, "w").write(f"choques={nch}\n")
           PY
           OLD_DIR=/tmp/OLD NEW_DIR=/tmp/NEW REPO_DIR=. OLD_VER="$VIEJA" NEW_VER="$NUEVA" \
-            SUMMARY_FILE="$GITHUB_STEP_SUMMARY" STATE_FILE=/tmp/estado.txt python3 /tmp/merge3.py
+            SUMMARY_FILE=/tmp/resumen.md STATE_FILE=/tmp/estado.txt python3 /tmp/merge3.py
+          cat /tmp/resumen.md >> "$GITHUB_STEP_SUMMARY"
           . /tmp/estado.txt
           echo "CHOQUES=$choques" >> "$GITHUB_ENV"
 
-      - name: Guardar la rama
+      - name: Guardar la rama y abrir el pull request
+        if: env.SKIP != '1'
         env:
+          GH_TOKEN: ${{ github.token }}
           REINICIAR: ${{ inputs.reiniciar }}
-          NUEVA: ${{ inputs.version_nueva }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -eu
           [ -f gradlew ] && chmod +x gradlew
+          printf '%s\n' "$NUEVA" > BASE-NUVIO.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "- No hubo cambios que guardar." >> "$GITHUB_STEP_SUMMARY"; exit 0
-          fi
           git commit -m "chore: mezclar Nuvio $VIEJA -> $NUEVA (choques: $CHOQUES)"
           if [ "$REINICIAR" = "true" ]; then git push --force origin "HEAD:refs/heads/$BR"; else git push origin "HEAD:refs/heads/$BR"; fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Rama creada: \`$BR\`. main no cambió." >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$(gh pr list --head "$BR" --state open --json number --jq length)" != "0" ]; then
+            echo "Ya había un pull request abierto para $BR; se actualizó la rama." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
           if [ "$CHOQUES" != "0" ]; then
-            echo "::warning::Hay $CHOQUES archivo(s) con choque. NO compiles todavía: copia el resumen al chat."
+            TITULO="⚠️ Actualizar Nuvio $VIEJA → $NUEVA ($CHOQUES choques, NO fusionar aún)"; DRAFT="--draft"
+            echo "::warning::Hay $CHOQUES archivo(s) con choque. El pull request se abrió como borrador. NO compiles todavía: copia el resumen al chat."
+          else
+            TITULO="Actualizar Nuvio $VIEJA → $NUEVA"; DRAFT=""
+          fi
+          head -c 60000 /tmp/resumen.md > /tmp/pr.md
+          if gh pr create --base "$BASE_BRANCH" --head "$BR" --title "$TITULO" --body-file /tmp/pr.md $DRAFT; then
+            echo "Pull request abierto." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::No pude abrir el pull request. Activa Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests', o ábrelo a mano desde la rama $BR."
+            echo "No se pudo abrir el PR solo: ábrelo a mano desde la rama \`$BR\`." >> "$GITHUB_STEP_SUMMARY"
           fi
