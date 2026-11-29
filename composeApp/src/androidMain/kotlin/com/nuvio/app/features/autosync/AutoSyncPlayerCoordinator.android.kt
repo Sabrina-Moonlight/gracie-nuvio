@@ -215,8 +215,7 @@ internal class AutoSyncPlayerCoordinator(
             return
         }
 
-        val fallback = ensureAudioFallback()
-        fallback?.arm()
+        audioFallback?.arm()
         val statusRun = AutoSyncSyncedSubtitle.start(url)
 
         selectedBodyJob = scope.launch {
@@ -247,7 +246,6 @@ internal class AutoSyncPlayerCoordinator(
         }
 
         onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
-        audioFallback?.arm()
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)

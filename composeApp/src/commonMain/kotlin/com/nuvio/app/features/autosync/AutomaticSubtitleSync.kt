@@ -2265,7 +2265,7 @@ internal object AutomaticSubtitleSync {
         val isForced = isForcedReferenceTrack(track)
         val fullDialogueCandidate =
             baseEligible &&
-                (track.sampled || density >= MIN_FULL_DIALOGUE_DENSITY_PER_MINUTE)
+                density >= MIN_FULL_DIALOGUE_DENSITY_PER_MINUTE
         val fullDialogue =
             fullDialogueCandidate && !isForced
         val forcedCandidate =
