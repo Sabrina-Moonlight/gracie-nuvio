@@ -1820,15 +1820,9 @@ private class NuvioLibmpvView(
     videoOutput: AndroidLibmpvVideoOutput,
     private val hardwareDecodingEnabled: Boolean,
     private val yuv420pEnabled: Boolean,
-<<<<<<< GRACIE
-) : MpvSurfaceView(context, videoOutput.mpvValue) {
+) : MpvSurfaceView(context, videoOutput.mpvValue), MpvAudioSyncHost {
     private var reshapedBoostDb = 0f
     private var playerAmplificationDb = 0
-||||||| NUVIO-1.1.0-beta.2
-) : MpvSurfaceView(context, videoOutput.mpvValue) {
-=======
-) : MpvSurfaceView(context, videoOutput.mpvValue), MpvAudioSyncHost {
->>>>>>> NUVIO-1.1.0-beta.4
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
     private var currentRequestHeaders: Map<String, String> = emptyMap()

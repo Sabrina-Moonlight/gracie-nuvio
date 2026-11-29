@@ -359,16 +359,8 @@ object PlayerStreamsRepository {
                 val badgeGroup = StreamBadgePresentation.apply(
                     groups = listOf(arrangedGroup),
                     rules = streamBadgeRules,
-<<<<<<< GRACIE
-                ).firstOrNull() ?: group
-                val presentedGroup = DebridStreamPresentation.apply(
-||||||| NUVIO-1.1.0-beta.2
-                ).firstOrNull() ?: group
-                return DebridStreamPresentation.apply(
-=======
                 ).firstOrNull() ?: arrangedGroup
-                return DebridStreamPresentation.apply(
->>>>>>> NUVIO-1.1.0-beta.4
+                val presentedGroup = DebridStreamPresentation.apply(
                     groups = listOf(badgeGroup),
                     settings = debridSettings,
                 ).firstOrNull() ?: badgeGroup

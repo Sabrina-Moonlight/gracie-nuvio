@@ -75,19 +75,12 @@ internal class AutoSyncPlayerEngineController(
     private val base: PlayerEngineController,
     private val coordinator: AutoSyncPlayerCoordinator,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.2
-
-=======
 
     override fun setAutoSyncContent(contentType: String?, videoId: String?) =
         coordinator.setContent(contentType, videoId)
 
->>>>>>> NUVIO-1.1.0-beta.4
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)
-
-    override fun setAutoSyncContent(type: String, videoId: String) = coordinator.setContent(type, videoId)
 
     override fun setAutoSyncAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,

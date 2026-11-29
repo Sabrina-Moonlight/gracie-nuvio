@@ -84,6 +84,11 @@ object StreamBadgeSettingsRepository {
         return _uiState.value.rules
     }
 
+    fun showFileSizeBadgesSnapshot(): Boolean {
+        ensureLoaded()
+        return _uiState.value.showFileSizeBadges
+    }
+
     fun preferConnectionFitSnapshot(): Boolean {
         ensureLoaded()
         return _uiState.value.preferConnectionFit

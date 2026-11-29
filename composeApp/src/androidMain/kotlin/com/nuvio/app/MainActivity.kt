@@ -93,13 +93,9 @@ open class MainActivity : AppCompatActivity() {
         SentryInitializer.start(application)
         super.onCreate(savedInstanceState)
         AutoSyncPreferencesAndroid.initialize(applicationContext) // AutoSync hook
-<<<<<<< GRACIE
         PillNavPreferencesAndroid.initialize(applicationContext) // Pill nav hook
         VolumeBoostPreferencesAndroid.initialize(applicationContext) // Volume boost hook
-||||||| NUVIO-1.1.0-beta.2
-=======
         AudioSyncFallback.initialize(applicationContext)
->>>>>>> NUVIO-1.1.0-beta.4
         window.setBackgroundDrawableResource(R.color.nuvio_background)
         pipRemoteActionReceiver = PipRemoteActionReceiver.register(this)
         SyncClientIdentityStorage.initialize(applicationContext)

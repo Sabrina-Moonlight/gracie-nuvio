@@ -19,7 +19,6 @@ import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.text.CueDecoder
 import com.nuvio.app.features.player.RewrappableExtractor
 import com.nuvio.app.features.player.SubtitleSyncCue
-import com.nuvio.app.features.player.audiosync.AudioSyncTaps
 import java.io.EOFException
 import kotlin.math.max
 
@@ -28,8 +27,8 @@ internal class AutoSyncExtractorsFactory(
     delegate: ExtractorsFactory,
     private val sourceKey: String,
 ) : ExtractorsFactory {
-    // Audio is copied too, for the audio sync fallback (idle unless it is listening).
-    private val delegate: ExtractorsFactory = AudioSyncTaps.wrapExtractors(delegate, sourceKey)
+    // The audio copy for the audio sync fallback is already added by PlayerEngine before this wrapper.
+    private val delegate: ExtractorsFactory = delegate
 
     init {
         EmbeddedSubtitleCueStore.reset(sourceKey)

@@ -4,7 +4,7 @@ import android.content.Context
 import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.features.autosync.bubble.AutoSyncBubbleToastsAndroid
 import com.nuvio.app.features.player.PlaybackBufferAndroid
-import com.nuvio.app.features.player.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.AudioSyncFallback
 
 internal object AutoSyncPreferencesAndroid {
     private const val preferencesName = "nuvio_autosync_settings"

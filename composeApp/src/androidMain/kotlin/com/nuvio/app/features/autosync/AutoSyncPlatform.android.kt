@@ -1,12 +1,8 @@
 package com.nuvio.app.features.autosync
 
 import com.nuvio.app.features.addons.AddonHttpClientProvider
-<<<<<<< GRACIE
 import java.io.File
-||||||| NUVIO-1.1.0-beta.2
-=======
 import com.nuvio.app.features.player.PlayerPlaybackNetworking
->>>>>>> NUVIO-1.1.0-beta.4
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile

@@ -1,14 +1,9 @@
 package com.nuvio.app.features.autosync
 
 import android.content.Context
-<<<<<<< GRACIE
 import com.nuvio.app.features.autosync.bubble.AutoSyncBubbleKind
 import com.nuvio.app.features.autosync.bubble.showAutoSyncMessage
 import com.nuvio.app.features.reshaped.livetv.LiveTvPlaybackRegistry
-||||||| NUVIO-1.1.0-beta.2
-import android.widget.Toast
-=======
->>>>>>> NUVIO-1.1.0-beta.4
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -54,12 +49,7 @@ internal fun rememberLibmpvAutoSyncCoordinator(
             sourceHeaders = sourceHeaders,
             getSubtitleHeaders = subtitleHeaders,
             getPreferredLanguage = { latestPreferredLanguage.value },
-<<<<<<< GRACIE
             platform = AndroidAutoSyncMpvPlatform(context.applicationContext, sourceUrl),
-||||||| NUVIO-1.1.0-beta.2
-            platform = AndroidAutoSyncMpvPlatform(context.applicationContext),
-=======
-            platform = AndroidAutoSyncMpvPlatform(context.applicationContext),
             audioFallbackFactory = {
                 latestGetMpvHost.value()?.let { host ->
                     AudioSyncFallback.forMpv(
@@ -73,7 +63,6 @@ internal fun rememberLibmpvAutoSyncCoordinator(
                     )
                 }
             },
->>>>>>> NUVIO-1.1.0-beta.4
         )
     }
     DisposableEffect(coordinator) {
@@ -93,7 +82,6 @@ private class AndroidAutoSyncMpvPlatform(private val context: Context, private v
             file.writeText(content, Charsets.UTF_8)
             file.absolutePath
         }
-<<<<<<< GRACIE
 
     override fun showMessage(kind: AutoSyncBubbleKind, text: String) {
         showAutoSyncMessage(context, kind, text)
@@ -102,11 +90,4 @@ private class AndroidAutoSyncMpvPlatform(private val context: Context, private v
     override fun showMessage(text: String) {
         showAutoSyncMessage(context, AutoSyncBubbleKind.Failure, text)
     }
-||||||| NUVIO-1.1.0-beta.2
-
-    override fun showMessage(text: String) {
-        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    }
-=======
->>>>>>> NUVIO-1.1.0-beta.4
 }

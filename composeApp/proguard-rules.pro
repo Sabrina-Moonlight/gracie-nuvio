@@ -62,15 +62,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
-<<<<<<< GRACIE
-
-# sherpa-onnx (audio subtitle sync speech recognition): JNI reads config fields by name.
--keep class com.k2fsa.sherpa.onnx.** { *; }
--keep interface com.k2fsa.sherpa.onnx.** { *; }
-||||||| NUVIO-1.1.0-beta.2
-=======
 
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
->>>>>>> NUVIO-1.1.0-beta.4

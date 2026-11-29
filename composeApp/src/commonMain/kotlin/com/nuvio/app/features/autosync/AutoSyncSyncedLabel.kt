@@ -66,16 +66,8 @@ internal fun AutoSyncAnalysisOutcome?.toFailureState(): AutoSyncState =
     }
 
 /**
-<<<<<<< GRACIE
- * The add-on subtitle whose on-screen timing AutoSync (or the audio sync) corrected or confirmed.
- * Cleared whenever the sidecar starts or stops a subtitle, since that renders the original timing.
-||||||| NUVIO-1.1.0-beta.2
- * The add-on subtitle whose on-screen timing AutoSync corrected or confirmed.
- * Cleared whenever the sidecar starts or stops a subtitle, since that renders the original timing.
-=======
  * Where AutoSync, or the audio sync after it, stands with the add-on subtitle it last handled.
  * Cleared whenever the sidecar starts or stops a subtitle, since that renders the original timing again.
->>>>>>> NUVIO-1.1.0-beta.4
  */
 internal object AutoSyncSyncedSubtitle {
     class Status(val url: String, val state: AutoSyncState)

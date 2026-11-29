@@ -208,57 +208,6 @@ internal fun AppGate(
         }
     }
 
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.2
-    LaunchedEffect(nativeProfileSwitcherController, appGateController, renderMainContent) {
-        if (renderMainContent || appGateController == null) return@LaunchedEffect
-        nativeProfileSwitcherController?.requestedManageProfiles?.collect {
-            appGateController.requestProfileSelection()
-        }
-    }
-
-    LaunchedEffect(nativeProfileSwitcherController, appGateController, renderMainContent) {
-        if (renderMainContent || appGateController == null) return@LaunchedEffect
-        nativeProfileSwitcherController?.selectedProfileIndices?.collect { profileIndex ->
-            if (profileIndex == ProfileRepository.state.value.activeProfile?.profileIndex) return@collect
-            val profile = ProfileRepository.state.value.profiles
-                .firstOrNull { it.profileIndex == profileIndex }
-                ?: return@collect
-            autoSkipProfileSelection = false
-            profileSelectionLoading = true
-            profileSelectionTransitionActive = true
-            skipProfileSelectionEnterAnimation = true
-            appGateController.beginContentReload()
-            ProfileRepository.selectProfile(profile.profileIndex)
-            SyncManager.pullAllForProfile(profile.profileIndex)
-            gateScreen = AppGateScreen.Main.name
-            onActivate?.invoke(AppScreenTab.Home)
-        }
-    }
-
-=======
-    LaunchedEffect(nativeProfileSwitcherController, appGateController, renderMainContent) {
-        if (renderMainContent || appGateController == null) return@LaunchedEffect
-        nativeProfileSwitcherController?.requestedManageProfiles?.collect {
-            appGateController.requestProfileSelection()
-        }
-    }
-
-    LaunchedEffect(nativeProfileSwitcherController, appGateController, renderMainContent) {
-        if (renderMainContent || appGateController == null) return@LaunchedEffect
-        nativeProfileSwitcherController?.selectedProfileIndices?.collect { profileIndex ->
-            if (profileIndex == ProfileRepository.state.value.activeProfile?.profileIndex) return@collect
-            val profile = ProfileRepository.state.value.profiles
-                .firstOrNull { it.profileIndex == profileIndex }
-                ?: return@collect
-            autoSkipProfileSelection = false
-            profileSelectionLoading = true
-            skipProfileSelectionEnterAnimation = true
-            startProfileSelection(profile.profileIndex)
-        }
-    }
-
->>>>>>> NUVIO-1.1.0-beta.4
     LaunchedEffect(externalMainContentReady, renderMainContent) {
         if (!renderMainContent && externalMainContentReady) {
             profileSelectionLoading = false
@@ -469,46 +418,15 @@ internal fun AppGate(
             targetState = gateScreen,
             label = "app_gate",
             transitionSpec = {
-<<<<<<< GRACIE
-                if (initialState == AppGateScreen.Loading.name) {
-                    // De la carga a la app: solo desvanecer, sin zoom, para que no parpadee.
-                    fadeIn(tween(250)).togetherWith(fadeOut(tween(250)))
-                } else {
-                    (fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 0.94f))
-                        .togetherWith(fadeOut(tween(250)))
-                }
-||||||| NUVIO-1.1.0-beta.2
-                (fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 0.94f))
-                    .togetherWith(fadeOut(tween(250)))
-=======
                 val enter = if (targetState == AppGateScreen.Main.name) {
                     EnterTransition.None
                 } else {
                     fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 0.94f)
                 }
                 enter.togetherWith(fadeOut(tween(250)))
->>>>>>> NUVIO-1.1.0-beta.4
             },
         ) { currentGate ->
             when (currentGate) {
-<<<<<<< GRACIE
-                AppGateScreen.Loading.name -> {
-                    // Misma pantalla de carga que usa MainAppContent, para que no se vean dos distintas.
-                    AppLaunchOverlay(
-                        profile = profileState.activeProfile ?: profileState.profiles.firstOrNull(),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-||||||| NUVIO-1.1.0-beta.2
-                AppGateScreen.Loading.name -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.nuvio.colors.background),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NuvioLoadingIndicator()
-                    }
-=======
                 AppGateScreen.Loading.name,
                 AppGateScreen.ProfileSelection.name,
                 -> {
@@ -517,7 +435,6 @@ internal fun AppGate(
                             .fillMaxSize()
                             .background(MaterialTheme.nuvio.colors.background),
                     )
->>>>>>> NUVIO-1.1.0-beta.4
                 }
                 AppGateScreen.Auth.name -> {
                     AuthScreen(

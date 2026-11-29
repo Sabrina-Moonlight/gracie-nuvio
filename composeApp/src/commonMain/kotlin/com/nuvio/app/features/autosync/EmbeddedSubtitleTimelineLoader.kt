@@ -322,47 +322,6 @@ internal object EmbeddedSubtitleTimelineLoader {
             ?: DEFAULT_TIMESTAMP_SCALE_NS
 
         val tracksPosition = resolvedPositions[ID_TRACKS] ?: directPositions[ID_TRACKS]
-<<<<<<< GRACIE
-            ?: run {
-                AutoSyncDebugLog.warn {
-                    "MKV index reject reason=tracks-position-not-found " +
-                        "requests=${stats.requests} bytes=${stats.bytesDownloaded}"
-                }
-                return null
-            }
-        val subtitleTracks = (
-            extractElementFromInitialProbe(
-                initialBytes = initialMetadata.initialBytes,
-                absolutePosition = tracksPosition,
-                expectedId = ID_TRACKS,
-                maxElementBytes = MAX_TRACKS_BYTES,
-            ) ?: fetchElementAt(
-                sourceUrl = sourceUrl,
-                sourceHeaders = sourceHeaders,
-                absolutePosition = tracksPosition,
-                expectedId = ID_TRACKS,
-                maxElementBytes = MAX_TRACKS_BYTES,
-                stats = stats,
-            )
-            )?.let(::parseSubtitleTracks).orEmpty()
-||||||| NUVIO-1.1.0-beta.2
-            ?: return null
-        val subtitleTracks = (
-            extractElementFromInitialProbe(
-                initialBytes = initialMetadata.initialBytes,
-                absolutePosition = tracksPosition,
-                expectedId = ID_TRACKS,
-                maxElementBytes = MAX_TRACKS_BYTES,
-            ) ?: fetchElementAt(
-                sourceUrl = sourceUrl,
-                sourceHeaders = sourceHeaders,
-                absolutePosition = tracksPosition,
-                expectedId = ID_TRACKS,
-                maxElementBytes = MAX_TRACKS_BYTES,
-                stats = stats,
-            )
-            )?.let(::parseSubtitleTracks).orEmpty()
-=======
             ?: return null
         val tracksBytes = extractElementFromInitialProbe(
             initialBytes = initialMetadata.initialBytes,
@@ -379,7 +338,6 @@ internal object EmbeddedSubtitleTimelineLoader {
             totalLength = initialMetadata.totalLength,
         ) ?: return null
         val subtitleTracks = parseSubtitleTracks(tracksBytes)
->>>>>>> NUVIO-1.1.0-beta.4
         if (subtitleTracks.isEmpty()) {
             AutoSyncDebugLog.warn {
                 "MKV index reject reason=no-subtitle-tracks tracksPosition=$tracksPosition " +
@@ -581,40 +539,6 @@ internal object EmbeddedSubtitleTimelineLoader {
         val moovEnd = moovLocation.position + moovLocation.size
         val moovSizeInt = moovLocation.size.toInt()
         val moovBytes =
-<<<<<<< GRACIE
-            if (moovEnd <= initial.bytes.size.toLong()) {
-                initial.bytes.copyOfRange(moovLocation.position.toInt(), moovEnd.toInt())
-            } else {
-                fetchRange(
-                    sourceUrl = sourceUrl,
-                    sourceHeaders = sourceHeaders,
-                    start = moovLocation.position,
-                    length = moovLocation.size.toInt(),
-                    requirePartialContent = moovLocation.position > 0L,
-                    stats = stats,
-                    requireExactLength = true,
-                )?.bytes ?: run {
-                    AutoSyncDebugLog.warn {
-                        "MP4 index reject reason=moov-fetch-failed " +
-                            "position=${moovLocation.position} size=${moovLocation.size} " +
-                            "requests=${stats.requests} bytes=${stats.bytesDownloaded}"
-                    }
-                    return null
-                }
-||||||| NUVIO-1.1.0-beta.2
-            if (moovEnd <= initial.bytes.size.toLong()) {
-                initial.bytes.copyOfRange(moovLocation.position.toInt(), moovEnd.toInt())
-            } else {
-                fetchRange(
-                    sourceUrl = sourceUrl,
-                    sourceHeaders = sourceHeaders,
-                    start = moovLocation.position,
-                    length = moovLocation.size.toInt(),
-                    requirePartialContent = moovLocation.position > 0L,
-                    stats = stats,
-                    requireExactLength = true,
-                )?.bytes ?: return null
-=======
             when {
                 moovLocation.prefetchedBytes != null &&
                     moovLocation.prefetchedBytes.size >= moovSizeInt -> {
@@ -655,7 +579,6 @@ internal object EmbeddedSubtitleTimelineLoader {
                         requireExactLength = true,
                     )?.bytes ?: return null
                 }
->>>>>>> NUVIO-1.1.0-beta.4
             }
 
         val index = Mp4SubtitleSampleTables.parse(moovBytes) ?: return null
@@ -1377,18 +1300,6 @@ internal object EmbeddedSubtitleTimelineLoader {
             return
         }
 
-<<<<<<< GRACIE
-        if (!shouldPair) {
-            AutoSyncDebugLog.verbose {
-                "PGS index kept raw=" + sorted.size +
-                    " peer=" + (peerDialogueCueCount ?: -1) +
-                    " explicitDurations=" + explicitDurationCount
-            }
-            return buildDefaultIndexedTimeline(sorted)
-||||||| NUVIO-1.1.0-beta.2
-        if (!shouldPair) {
-            return buildDefaultIndexedTimeline(sorted)
-=======
         // Fast path: clean even-length run where every (2k, 2k+1) pair is a normal display->clear.
         if ((len and 1) == 0 && (0 until len step 2).all {
                 starts[runStart + it + 1] - starts[runStart + it] in PGS_MIN_DISPLAY_DURATION_MS..PGS_MAX_DISPLAY_DURATION_MS
@@ -1408,7 +1319,6 @@ internal object EmbeddedSubtitleTimelineLoader {
                 idx += 2
             }
             return
->>>>>>> NUVIO-1.1.0-beta.4
         }
 
         // General path: 2-state DP (OFF_SCREEN / ON_SCREEN) handles back-to-back displays without
@@ -1446,21 +1356,6 @@ internal object EmbeddedSubtitleTimelineLoader {
             }
         }
 
-<<<<<<< GRACIE
-        AutoSyncDebugLog.verbose {
-            "PGS index normalized raw=" + sorted.size + " visible=" + cues.size
-        }
-
-        return IndexedSubtitleTimeline(
-            cues = cues,
-            estimatedEndStartsMs = emptySet(),
-        )
-||||||| NUVIO-1.1.0-beta.2
-        return IndexedSubtitleTimeline(
-            cues = cues,
-            estimatedEndStartsMs = emptySet(),
-        )
-=======
         if (!costOff[len - 1].isFinite()) {
             for (k in 0 until len - 1) {
                 val s = starts[runStart + k]
@@ -1494,7 +1389,6 @@ internal object EmbeddedSubtitleTimelineLoader {
         }
         runCues.reverse()
         outCues.addAll(runCues)
->>>>>>> NUVIO-1.1.0-beta.4
     }
 
     private fun pgsDurationPenalty(durationMs: Long): Double = when {
@@ -1701,54 +1595,12 @@ internal object EmbeddedSubtitleTimelineLoader {
         val header = readElement(probe.bytes, 0, probe.bytes.size) ?: return null
         if (header.id != expectedId || header.size == null) return null
         val totalSize = header.headerSize.toLong() + header.size
-<<<<<<< GRACIE
-        if (totalSize <= 0L) return null
-        if (totalSize > maxElementBytes.toLong()) {
-            if (expectedId == ID_CUES) {
-                AutoSyncDebugLog.warn {
-                    "MKV index metadata reject reason=cues-size size=$totalSize " +
-                        "limit=$maxElementBytes position=$absolutePosition"
-                }
-            } else if (expectedId == ID_TRACKS) {
-                AutoSyncDebugLog.warn {
-                    "MKV index metadata reject reason=tracks-size size=$totalSize " +
-                        "limit=$maxElementBytes position=$absolutePosition"
-                }
-            }
-            return null
-        }
-        if (totalSize > stats.remainingByteBudget()) {
-            if (expectedId == ID_CUES || expectedId == ID_TRACKS) {
-                AutoSyncDebugLog.warn {
-                    "MKV index metadata reject reason=byte-budget element=$expectedId " +
-                        "size=$totalSize remaining=${stats.remainingByteBudget()} " +
-                        "position=$absolutePosition"
-                }
-            }
-            return null
-        }
-        if (totalSize <= headerProbe.bytes.size) {
-            return if (totalSize == headerProbe.bytes.size.toLong()) {
-                headerProbe.bytes
-||||||| NUVIO-1.1.0-beta.2
-        if (totalSize <= 0L) return null
-        if (totalSize > maxElementBytes.toLong()) {
-            return null
-        }
-        if (totalSize > stats.remainingByteBudget()) {
-            return null
-        }
-        if (totalSize <= headerProbe.bytes.size) {
-            return if (totalSize == headerProbe.bytes.size.toLong()) {
-                headerProbe.bytes
-=======
         if (totalSize <= 0L || totalSize > maxElementBytes.toLong()) return null
 
         val totalSizeInt = totalSize.toInt()
         if (totalSizeInt <= probe.bytes.size) {
             return if (totalSizeInt == probe.bytes.size) {
                 probe.bytes
->>>>>>> NUVIO-1.1.0-beta.4
             } else {
                 probe.bytes.copyOf(totalSizeInt)
             }

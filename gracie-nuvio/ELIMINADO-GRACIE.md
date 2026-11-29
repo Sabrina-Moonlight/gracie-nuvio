@@ -87,3 +87,4 @@ Cómo comprobar: `grep -w NOMBRE` en toda la rama nueva por cada nombre de la li
 
 ## Devueltos por necesidad (anotar aquí)
 - `TrackingAttributedItem` (interfaz) — v18, la piden `LibraryModels`, `WatchedModels`, `WatchProgressModels`.
+- `StreamBadgeSettingsRepository.showFileSizeBadgesSnapshot()` — 1.1.0-beta.4, la pide `UsenetPlatform.android.kt` (código nuevo de Nuvio). `badgePlacementSnapshot` sigue quitado (nadie lo usa).

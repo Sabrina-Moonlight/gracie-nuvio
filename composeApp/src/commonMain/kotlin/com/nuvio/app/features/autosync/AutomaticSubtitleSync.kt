@@ -92,7 +92,6 @@ internal object AutomaticSubtitleSync {
         AutoSyncLruCache<ParsedSubtitleCacheKey, CachedParsedSubtitle>(MAX_PARSED_SUBTITLE_CACHE_ENTRIES)
     private val referenceActivityLock = SynchronizedObject()
 
-<<<<<<< GRACIE
     private val subtitleLoadTraceLock = SynchronizedObject()
     private val subtitleLoadTraces = mutableMapOf<String, SubtitleLoadTrace>()
 
@@ -157,8 +156,6 @@ internal object AutomaticSubtitleSync {
         }
     }
 
-||||||| NUVIO-1.1.0-beta.2
-=======
     private val preparedIndexedRefLock = SynchronizedObject()
     private val preparedIndexedRefCache = ArrayList<PreparedIndexedRefEntry>(2)
     private val preparedIndexedRefInFlight =
@@ -290,7 +287,6 @@ internal object AutomaticSubtitleSync {
         return deduplicateReferenceTracks(refs) to deduplicateReferenceTracks(forcedFallbackTracks)
     }
 
->>>>>>> NUVIO-1.1.0-beta.4
     suspend fun findTimelineRetime(
         sourceKey: String,
         selectedSubtitleUrl: String,
@@ -679,78 +675,6 @@ internal object AutomaticSubtitleSync {
 
             var referenceTracks: List<ReferenceTrack> = emptyList()
             var forcedFallbackTracks: List<ReferenceTrack> = emptyList()
-<<<<<<< GRACIE
-
-            AutoSyncDebugLog.section { "INDEXED EMBEDDED REFERENCE" }
-            if (indexedTimeline != null) {
-                AutoSyncDebugLog.info {
-                    "source=${indexedTimeline.source} tracks=${indexedTimeline.tracks.size} " +
-                        "requests=${indexedTimeline.rangeRequests} bytes=${indexedTimeline.bytesDownloaded} " +
-                        "load=${indexedTimeline.loadMs}ms"
-                }
-                val profiles = indexedTimeline.tracks.map(::buildReferenceProfile)
-                if (AutoSyncDebugLog.ENABLED) {
-                    profiles.forEachIndexed { index, profile ->
-                        val track = profile.track
-                        AutoSyncDebugLog.info {
-                            "indexed[$index] track=${track.key} lang=${track.language ?: "<unknown>"} " +
-                                "label=${track.label ?: "<none>"} selectionFlags=${track.selectionFlags} " +
-                                "roleFlags=${track.roleFlags} cues=${profile.cueCount} " +
-                                "span=${profile.spanMs}ms density=${fmt(profile.densityPerMinute)}/min " +
-                                "fullDialogue=${profile.fullDialogue}"
-                        }
-                    }
-                }
-                val eligibleProfiles = profiles.filter { profile ->
-                    profile.fullDialogueCandidate &&
-                        profile.cueCount >= MIN_FULL_DIALOGUE_CUES &&
-                        profile.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
-                }
-                val preferredProfiles =
-                    eligibleProfiles.filter { profile -> profile.fullDialogue }
-                val forcedProfiles =
-                    eligibleProfiles.filter { profile -> isForcedReferenceTrack(profile.track) }
-                if (preferredProfiles.isNotEmpty()) {
-                    referenceTracks = orderReferenceProfiles(preferredProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                    forcedFallbackTracks = orderReferenceProfiles(forcedProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                } else {
-                    referenceTracks = orderReferenceProfiles(forcedProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                    if (referenceTracks.isNotEmpty()) {
-                        AutoSyncDebugLog.info {
-                            "using forced-only indexed reference fallback tracks=${referenceTracks.size}"
-                        }
-                    }
-                }
-            } else {
-                AutoSyncDebugLog.info {
-                    "indexed timeline unavailable; checking Media3 for a near-complete embedded timeline"
-                }
-||||||| NUVIO-1.1.0-beta.2
-
-            if (indexedTimeline != null) {
-                val profiles = indexedTimeline.tracks.map(::buildReferenceProfile)
-                val eligibleProfiles = profiles.filter { profile ->
-                    profile.fullDialogueCandidate &&
-                        profile.cueCount >= MIN_FULL_DIALOGUE_CUES &&
-                        profile.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
-                }
-                val preferredProfiles =
-                    eligibleProfiles.filter { profile -> profile.fullDialogue }
-                val forcedProfiles =
-                    eligibleProfiles.filter { profile -> isForcedReferenceTrack(profile.track) }
-                if (preferredProfiles.isNotEmpty()) {
-                    referenceTracks = orderReferenceProfiles(preferredProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                    forcedFallbackTracks = orderReferenceProfiles(forcedProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                } else {
-                    referenceTracks = orderReferenceProfiles(forcedProfiles)
-                        .map { it.track.copy(cues = it.track.cues.toList()) }
-                }
-=======
             var referenceActivityCache =
                 mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
             var usedIndexedReferences = false
@@ -761,7 +685,6 @@ internal object AutomaticSubtitleSync {
                 forcedFallbackTracks = preparedIndexed.forcedFallbackTracks
                 referenceActivityCache = preparedIndexed.activityCache
                 usedIndexedReferences = referenceTracks.isNotEmpty()
->>>>>>> NUVIO-1.1.0-beta.4
             }
 
             if (referenceTracks.isEmpty() && allowLiveReference) {
@@ -810,59 +733,6 @@ internal object AutomaticSubtitleSync {
 
             onReferenceReady()
 
-<<<<<<< GRACIE
-            val referenceActivityCache =
-                mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
-
-            if (referenceTracks.size >= 3) {
-                val consistencyStarted = autoSyncElapsedRealtimeMs()
-                val consistencyContext = currentCoroutineContext()
-                val outliers = withContext(autoSyncCpuDispatcher) {
-                    AutoSyncReferenceConsistency.findOutliers(
-                        references = referenceTracks.mapNotNull { track ->
-                            preparedReferenceActivity(track, referenceActivityCache)?.let {
-                                AutoSyncReferenceConsistency.Reference(
-                                    key = track.key,
-                                    activity = it,
-                                    cueCount = track.cues.size,
-                                )
-                            }
-                        },
-                        cancellationCheck = { consistencyContext.ensureActive() },
-                    )
-                }
-                AutoSyncDebugLog.info {
-                    "REFERENCE_CONSISTENCY references=${referenceTracks.size} " +
-                        "dropped=${outliers.sorted().joinToString(",").ifEmpty { "<none>" }} " +
-                        "time=${autoSyncElapsedRealtimeMs() - consistencyStarted}ms"
-                }
-                if (outliers.isNotEmpty()) {
-                    referenceTracks = referenceTracks.filterNot { it.key in outliers }
-                }
-||||||| NUVIO-1.1.0-beta.2
-            val referenceActivityCache =
-                mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
-
-            if (referenceTracks.size >= 3) {
-                val consistencyContext = currentCoroutineContext()
-                val outliers = withContext(autoSyncCpuDispatcher) {
-                    AutoSyncReferenceConsistency.findOutliers(
-                        references = referenceTracks.mapNotNull { track ->
-                            preparedReferenceActivity(track, referenceActivityCache)?.let {
-                                AutoSyncReferenceConsistency.Reference(
-                                    key = track.key,
-                                    activity = it,
-                                    cueCount = track.cues.size,
-                                )
-                            }
-                        },
-                        cancellationCheck = { consistencyContext.ensureActive() },
-                    )
-                }
-                if (outliers.isNotEmpty()) {
-                    referenceTracks = referenceTracks.filterNot { it.key in outliers }
-                }
-=======
             if (!usedIndexedReferences) {
                 val filtered = filterOutliersAndDeduplicate(
                     referenceTracks = referenceTracks,
@@ -871,7 +741,6 @@ internal object AutomaticSubtitleSync {
                 )
                 referenceTracks = filtered.first
                 forcedFallbackTracks = filtered.second
->>>>>>> NUVIO-1.1.0-beta.4
             }
 
             // The Nuvio-selected subtitle is usually automatic, so treat it as one timing
@@ -1028,10 +897,7 @@ internal object AutomaticSubtitleSync {
                     return
                 }
 
-<<<<<<< GRACIE
                 val activityPrepStarted = autoSyncElapsedRealtimeMs()
-||||||| NUVIO-1.1.0-beta.2
-=======
                 val candidateReferenceTracks =
                     if (forcedFallbackTracks.isNotEmpty() && isSparseTarget(loaded.cues, referenceTracks)) {
                         (forcedFallbackTracks + referenceTracks).distinctBy { it.key }
@@ -1047,7 +913,6 @@ internal object AutomaticSubtitleSync {
                     )
                 }
 
->>>>>>> NUVIO-1.1.0-beta.4
                 val targetActivity = withContext(autoSyncCpuDispatcher) {
                     AutoSyncTimelineRetimer.prepareUnitActivity(loaded.cues)
                 }
@@ -1075,37 +940,15 @@ internal object AutomaticSubtitleSync {
                 val preflight = preflightResult.best
                 val preflightMs = autoSyncElapsedRealtimeMs() - preflightStarted
 
-<<<<<<< GRACIE
-                val rankingStarted = autoSyncElapsedRealtimeMs()
-                val rankedReferences = withContext(autoSyncCpuDispatcher) {
-                    rankReferenceCandidates(
-                        target = loaded.cues,
-                        referenceTracks = referenceTracks,
-                        preferredReferenceKey = preflight?.referenceKey,
-                    )
-                }
-                val rankingMs = autoSyncElapsedRealtimeMs() - rankingStarted
-
-                if (AutoSyncDebugLog.ENABLED) {
-                    AutoSyncDebugLog.info {
-                        "SCHED_TIMING candidate=$index activityPrep=${activityPrepMs}ms " +
-                            "preflight=${preflightMs}ms ranking=${rankingMs}ms"
-                    }
-                }
-||||||| NUVIO-1.1.0-beta.2
-                val rankedReferences = withContext(autoSyncCpuDispatcher) {
-                    rankReferenceCandidates(
-                        target = loaded.cues,
-                        referenceTracks = referenceTracks,
-                        preferredReferenceKey = preflight?.referenceKey,
-                    )
-                }
-=======
                 val rankedReferences = promotePreferredReference(
                     rankedReferences = initialRankedReferences,
                     preferredReferenceKey = preflight?.referenceKey,
                 )
->>>>>>> NUVIO-1.1.0-beta.4
+                if (AutoSyncDebugLog.ENABLED) {
+                    AutoSyncDebugLog.info {
+                        "SCHED_TIMING candidate=$index activityPrep=${activityPrepMs}ms preflight=${preflightMs}ms"
+                    }
+                }
 
                 val family = CandidateTimingFamilyState(
                     representative = alternative,
@@ -2144,7 +1987,8 @@ internal object AutomaticSubtitleSync {
                         )
                         parseContext.ensureActive()
                         markSubtitleLoadPhase(url, "NORMALIZE")
-                        AutoSyncTimelineRetimer.normalizeExternalTimeline(parsed)
+                        val normalized = AutoSyncTimelineRetimer.normalizeExternalTimeline(parsed)
+                        AutoSyncSdhCueFilter.dialogueCues(normalized)
                     }
                 }
                 if (parseSemaphore != null) {
@@ -2161,41 +2005,12 @@ internal object AutomaticSubtitleSync {
                 AutoSyncDebugLog.error(error) { "selected subtitle parse failed" }
                 return null
             }
-<<<<<<< GRACIE
             val parseMs = autoSyncElapsedRealtimeMs() - parseStarted
 
             if (cues.size < MIN_SELECTED_CUES) {
                 traceOutcome = "unavailable"
                 AutoSyncDebugLog.warn {
                     "selected subtitle rejected before V2 cues=${cues.size} required=$MIN_SELECTED_CUES"
-||||||| NUVIO-1.1.0-beta.2
-        }
-        val cues = try {
-            val parseAndNormalize: suspend () -> List<SubtitleSyncCue> = {
-                withContext(autoSyncCpuDispatcher) {
-                    val parseContext = currentCoroutineContext()
-                    val parsed = AutoSyncSubtitleCueParser.parse(
-                        text = text,
-                        sourceUrl = url,
-                        cancellationCheck = { parseContext.ensureActive() },
-                    )
-                    parseContext.ensureActive()
-                    AutoSyncTimelineRetimer.normalizeExternalTimeline(parsed)
-=======
-        }
-        val cues = try {
-            val parseAndNormalize: suspend () -> List<SubtitleSyncCue> = {
-                withContext(autoSyncCpuDispatcher) {
-                    val parseContext = currentCoroutineContext()
-                    val parsed = AutoSyncSubtitleCueParser.parse(
-                        text = text,
-                        sourceUrl = url,
-                        cancellationCheck = { parseContext.ensureActive() },
-                    )
-                    parseContext.ensureActive()
-                    val normalized = AutoSyncTimelineRetimer.normalizeExternalTimeline(parsed)
-                    AutoSyncSdhCueFilter.dialogueCues(normalized)
->>>>>>> NUVIO-1.1.0-beta.4
                 }
                 return null
             }
@@ -2311,44 +2126,12 @@ internal object AutomaticSubtitleSync {
             val ready = orderReferenceProfiles(
                 eligibleProfiles.filter { profile -> profile.fullDialogue },
             )
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.2
-            val sparseReady = if (allowSparseLiveReference) {
-                orderReferenceProfiles(
-                    prepared.asSequence()
-                        .filter { track ->
-                            track.cues.size >= MIN_SPARSE_LIVE_REFERENCE_CUES &&
-                                referenceSpanMs(track.cues) >= MIN_SPARSE_LIVE_REFERENCE_SPAN_MS
-                        }
-                        .map { track -> buildReferenceProfile(track.copy(sampled = true)) }
-                        .filter { profile -> profile.fullDialogue }
-                        .toList(),
-                )
-            } else {
-                emptyList()
-            }
-=======
-            val sparseReady = if (allowSparseLiveReference) {
-                orderReferenceProfiles(
-                    prepared.asSequence()
-                        .filter { track ->
-                            track.cues.size >= MIN_SPARSE_LIVE_REFERENCE_CUES &&
-                                referenceSpanMs(track.cues) >= MIN_SPARSE_LIVE_REFERENCE_SPAN_MS
-                        }
-                        .map { track -> buildReferenceProfile(track.copy(sampled = true)) }
-                        .filter { profile -> profile.fullDialogue }
-                        .toList(),
-                )
-            } else {
-                emptyList()
-            }
             lowDensityFallback = orderReferenceProfiles(
                 profiles.filter { profile ->
                     profile.lowDensityDialogueCandidate &&
                         profile.spanMs.toDouble() / targetSpan.toDouble() >= MIN_LIVE_REFERENCE_SPAN_RATIO
                 },
             )
->>>>>>> NUVIO-1.1.0-beta.4
             forcedFallback = orderReferenceProfiles(
                 profiles.filter { profile ->
                     (profile.forcedCandidate || profile.unflaggedSparseCandidate) &&
@@ -2478,12 +2261,6 @@ internal object AutomaticSubtitleSync {
                 spanMs >= MIN_FULL_DIALOGUE_CLASSIFICATION_SPAN_MS &&
                 !isCommentaryReferenceTrack(track) &&
                 !isDescriptiveReferenceTrack(track) &&
-<<<<<<< GRACIE
-                density >= MIN_FULL_DIALOGUE_DENSITY_PER_MINUTE &&
-||||||| NUVIO-1.1.0-beta.2
-                (track.sampled || density >= MIN_FULL_DIALOGUE_DENSITY_PER_MINUTE) &&
-=======
->>>>>>> NUVIO-1.1.0-beta.4
                 (textCueCount < 4 || dialogueRatio >= MIN_FULL_DIALOGUE_TEXT_RATIO)
         val isForced = isForcedReferenceTrack(track)
         val fullDialogueCandidate =

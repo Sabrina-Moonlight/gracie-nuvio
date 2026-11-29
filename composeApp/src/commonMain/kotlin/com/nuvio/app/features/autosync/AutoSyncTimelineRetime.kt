@@ -1346,26 +1346,6 @@ internal object AutoSyncTimelineRetimer {
         )
     }
 
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.2
-    internal fun findDelayOnlyAlignment(
-        reference: List<SubtitleSyncCue>,
-        target: List<SubtitleSyncCue>,
-        allowAmbiguousMargin: Boolean = false,
-    ): AutoSyncDelayOnlyAlignment? {
-        if (reference.size < DELAY_ONLY_MIN_CUES || target.size < DELAY_ONLY_MIN_CUES) return null
-        val referenceActivity = prepareUnitActivity(reference) ?: return null
-        val targetActivity = prepareUnitActivity(target) ?: return null
-        return findDelayOnlyAlignmentPrepared(
-            referenceActivity = referenceActivity,
-            targetActivity = targetActivity,
-            targetSize = target.size,
-            allowAmbiguousMargin = allowAmbiguousMargin,
-            seed = null,
-        )
-    }
-
-=======
     private fun computeGroupCost(
         startError: Double,
         refEnd: Double,
@@ -1392,24 +1372,6 @@ internal object AutoSyncTimelineRetimer {
         }
     }
 
-    internal fun findDelayOnlyAlignment(
-        reference: List<SubtitleSyncCue>,
-        target: List<SubtitleSyncCue>,
-        allowAmbiguousMargin: Boolean = false,
-    ): AutoSyncDelayOnlyAlignment? {
-        if (reference.size < DELAY_ONLY_MIN_CUES || target.size < DELAY_ONLY_MIN_CUES) return null
-        val referenceActivity = prepareUnitActivity(reference) ?: return null
-        val targetActivity = prepareUnitActivity(target) ?: return null
-        return findDelayOnlyAlignmentPrepared(
-            referenceActivity = referenceActivity,
-            targetActivity = targetActivity,
-            targetSize = target.size,
-            allowAmbiguousMargin = allowAmbiguousMargin,
-            seed = null,
-        )
-    }
-
->>>>>>> NUVIO-1.1.0-beta.4
     internal fun prepareDelayOnlySearchEvidence(
         referenceActivity: PreparedActivity,
         targetActivity: PreparedActivity,
