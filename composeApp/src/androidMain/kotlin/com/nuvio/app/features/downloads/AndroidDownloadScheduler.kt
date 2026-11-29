@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -151,8 +153,6 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .build()
         } else downloadHttpClient
         try {
-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
-            currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
             val progressCallback: (Long, Long?) -> Unit = { bytes, total ->
@@ -164,26 +164,41 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     }?.let(onProgress)
                 }
             }
-            val partial = if (destination.isFile) {
-                destination
-            } else if (transfer.item.isP2pDownload) {
-                transferAndroidP2pDownload(
-                    context = context,
-                    item = transfer.item,
-                    directory = directory,
-                    onProgress = progressCallback,
-                )
-            } else {
-                transferAndroidDownload(
-                    item = transfer.item,
-                    directory = directory,
-                    validator = transfer.validator,
-                    client = client,
-                    onHeaders = { total, validator ->
-                        updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                    },
-                    onProgress = progressCallback,
-                )
+            val partial = coroutineScope {
+                // Gracie: los subtitulos se bajan a la vez que el video. Antes se esperaban primero
+                // (hasta ~25 s) y retrasaban el inicio de cada capitulo. Si fallan, no tumban la descarga.
+                val subtitles = async(Dispatchers.IO) {
+                    try {
+                        DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Unit
+                    }
+                }
+                val file = if (destination.isFile) {
+                    destination
+                } else if (transfer.item.isP2pDownload) {
+                    transferAndroidP2pDownload(
+                        context = context,
+                        item = transfer.item,
+                        directory = directory,
+                        onProgress = progressCallback,
+                    )
+                } else {
+                    transferAndroidDownload(
+                        item = transfer.item,
+                        directory = directory,
+                        validator = transfer.validator,
+                        client = client,
+                        onHeaders = { total, validator ->
+                            updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                        },
+                        onProgress = progressCallback,
+                    )
+                }
+                subtitles.await()
+                file
             }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->

@@ -49,3 +49,11 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - Un archivo nuevo en la raíz del repo también necesita `ROUTES.txt`.
 - Choques: un grupo de 3 a 5 archivos por chat, primero los pequeños. Lee solo las partes marcadas (`<<<<<<< GRACIE`, `||||||| NUVIO-vieja`, `>>>>>>> NUVIO-nueva`). No supongas el contenido de archivos que no tengas: pídelos.
 - Mientras dure la actualización no se suben otros cambios a `main`.
+
+## Descargas por torrent (P2P): motor compartido y tiempos de espera
+- `P2pDownloadEngineHost.kt` (solo de Gracie, `androidMain/.../downloads/`): un único `NuvioEngine` de descargas que se queda vivo 90 s tras la última descarga (DHT/peers calientes) y se descarta si una descarga falla. Sustituye al motor nuevo por descarga y al candado `p2pDownloadLock`.
+- Antes `addMagnet`/`prepareStream` no tenían límite: un torrent sin peers dejaba «Descargando 0 B» para siempre y bloqueaba el candado global (ni el primer capítulo ni la temporada avanzaban). Ahora cada paso tiene 90 s y falla (el planificador reintenta hasta 4 veces).
+- `AndroidDownloadTransfer.kt` (`transferAndroidP2pDownload`) es de Nuvio con cambios de Gracie. Si Nuvio lo toca, conservar: uso de `P2pDownloadEngineHost.run/ensureTorrent`, los timeouts, y los logs con la etiqueta `NuvioDownloadP2P`.
+- `AndroidDownloadScheduler.execute`: los subtítulos se bajan en paralelo con el vídeo (antes retrasaban el inicio hasta ~25 s).
+- `DownloadsRepository.buildFileName`: en torrents usa la extensión del nombre real (`behaviorHints.filename`) en vez de `.mp4` fijo.
+- Para depurar un torrent que no baja: `adb logcat -s NuvioDownloadP2P` (muestra metadatos, peers, velocidad y reconexiones).

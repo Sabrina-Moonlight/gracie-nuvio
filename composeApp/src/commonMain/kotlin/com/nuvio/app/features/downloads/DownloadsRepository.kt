@@ -191,6 +191,9 @@ object DownloadsRepository {
             fallbackTitle = stream.streamLabel,
             sourceUrl = sourceUrl,
             downloadId = downloadId,
+            // Gracie: en torrents la URL es un magnet (sin extension), asi que todo se guardaba como .mp4
+            // aunque fuera .mkv. Se usa la extension del nombre real del archivo del torrent.
+            extensionHint = if (httpUrl == null) stream.behaviorHints.filename.videoExtensionOrNull() else null,
         )
 
         val item = DownloadItem(
@@ -614,6 +617,7 @@ private fun buildFileName(
     fallbackTitle: String,
     sourceUrl: String,
     downloadId: String,
+    extensionHint: String? = null,
 ): String {
     val baseTitle = if (seasonNumber != null && episodeNumber != null) {
         buildString {
@@ -631,7 +635,7 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
-    val extension = sourceUrl.fileExtensionFromUrl()
+    val extension = extensionHint ?: sourceUrl.fileExtensionFromUrl()
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
@@ -640,6 +644,15 @@ private fun buildFileName(
         append(extension)
     }
 }
+
+private val knownVideoExtensions = setOf("mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "wmv", "flv", "mpg", "mpeg")
+
+private fun String?.videoExtensionOrNull(): String? =
+    this?.substringBefore('?')
+        ?.substringAfterLast('.', missingDelimiterValue = "")
+        ?.lowercase()
+        ?.trim()
+        ?.takeIf { it in knownVideoExtensions }
 
 private fun String.sanitizeFileName(): String =
     trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")

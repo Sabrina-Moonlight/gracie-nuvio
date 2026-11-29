@@ -1,12 +1,12 @@
 package com.nuvio.app.features.downloads
 
 import android.content.Context
-import com.nuvio.app.features.p2p.P2pSettingsRepository
+import android.os.SystemClock
+import android.util.Log
+import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.p2p.buildP2pMagnetUri
 import com.nuvio.engine.NuvioEngine
-import com.nuvio.engine.NuvioEngineConfig
-import com.nuvio.engine.NuvioTorrentProfile
-import com.nuvio.engine.NuvioUploadMode
+import com.nuvio.engine.NuvioStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -23,9 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -96,7 +95,7 @@ internal suspend fun transferAndroidDownload(
                     onProgress(downloaded, totalBytes)
                     body.byteStream().use { input ->
                         FileOutputStream(partial, resumed && offset > 0L).use { output ->
-                            val buffer = ByteArray(64 * 1024)
+                            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
                             while (true) {
                                 ensureActive()
                                 val size = input.read(buffer)
@@ -139,30 +138,22 @@ internal fun parseDownloadContentRange(value: String): Pair<Long, Long?>? {
     return start to total
 }
 
+private const val TAG = "NuvioDownloadP2P"
+private const val DOWNLOAD_BUFFER_BYTES = 256 * 1024
 private const val P2P_DOWNLOAD_STALL_TIMEOUT_MS = 4 * 60 * 1_000L
 // Gracie: si no llegan datos en este tiempo, se reconecta (y cada 2 veces se pide un stream nuevo).
 private const val P2P_DOWNLOAD_RECONNECT_AFTER_MS = 45_000L
 private const val P2P_DOWNLOAD_MAX_RECONNECTS = 12
 
 /**
- * Downloads a torrent with a **dedicated** NuvioEngine instance (separate from playback).
+ * Downloads a torrent through the shared download engine ([P2pDownloadEngineHost]), which is
+ * separate from the playback engine and stays warm between consecutive downloads.
  *
  * Always uses the Fast torrent profile. Upload follows the user's P2P setting (as in streaming).
- * Playback can use its own engine at the same time.
+ * Downloads run one at a time; each step that waits for peers has a time limit so a dead
+ * torrent fails (and is retried) instead of blocking the whole queue at 0 B.
  */
-// Un solo motor torrent a la vez: varios juntos se pisan la carpeta de estado y se quedan en 0 B.
-private val p2pDownloadLock = Mutex()
-
 internal suspend fun transferAndroidP2pDownload(
-    context: Context,
-    item: DownloadItem,
-    directory: File,
-    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
-): File = p2pDownloadLock.withLock {
-    transferAndroidP2pDownloadLocked(context, item, directory, onProgress)
-}
-
-private suspend fun transferAndroidP2pDownloadLocked(
     context: Context,
     item: DownloadItem,
     directory: File,
@@ -172,53 +163,51 @@ private suspend fun transferAndroidP2pDownloadLocked(
         ?: throw IOException("Missing torrent info hash for P2P download")
     require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank())
     check(directory.isDirectory || directory.mkdirs()) { "Cannot create downloads directory" }
-
-    P2pSettingsRepository.ensureLoaded()
-    val settings = P2pSettingsRepository.uiState.value
-
-    val appContext = context.applicationContext
-    val stateDirectory = File(appContext.noBackupFilesDir, "nuvio-engine-downloads/state")
-    val cacheDirectory = File(appContext.cacheDir, "nuvio-engine-downloads")
-    check(stateDirectory.mkdirs() || stateDirectory.isDirectory) {
-        "Could not create the download torrent state directory"
+    P2pDownloadEngineHost.run(context) { engine ->
+        transferAndroidP2pDownloadOnEngine(engine, item, directory, infoHash, onProgress)
     }
-    check(cacheDirectory.mkdirs() || cacheDirectory.isDirectory) {
-        "Could not create the download torrent cache directory"
-    }
+}
 
-    // Fast + larger memory cache: dedicated download engine.
-    val diskCacheBytes = settings.cacheSize.bytes.coerceAtLeast(2L * 1024L * 1024L * 1024L)
-    val engine = NuvioEngine.create(
-        NuvioEngineConfig(
-            dataDirectory = stateDirectory,
-            cacheDirectory = cacheDirectory,
-            memoryCacheCapacityBytes = 64L * 1024L * 1024L,
-            diskCacheCapacityBytes = diskCacheBytes,
-            torrentProfile = NuvioTorrentProfile.Fast,
-            // Igual que el streaming: sigue el ajuste del usuario. Sin subir, los peers dan poca velocidad.
-            uploadMode = if (settings.enableUpload) NuvioUploadMode.Unlimited else NuvioUploadMode.Disabled,
-            streamInactivityTimeoutMilliseconds = 0,
-        ),
+private suspend fun prepareDownloadStream(
+    engine: NuvioEngine,
+    torrentId: String,
+    item: DownloadItem,
+): NuvioStream = withTimeoutOrNull(P2P_PREPARE_STREAM_TIMEOUT_MS) {
+    engine.prepareStream(
+        torrentId = torrentId,
+        fileIndex = item.p2pFileIdx,
+        filenameHint = item.p2pFilenameHint,
     )
+} ?: throw IOException("Timed out preparing the torrent file (no peers found)")
 
+private suspend fun transferAndroidP2pDownloadOnEngine(
+    engine: NuvioEngine,
+    item: DownloadItem,
+    directory: File,
+    infoHash: String,
+    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+): File = withContext(Dispatchers.IO) {
+    val startedAtMs = SystemClock.elapsedRealtime()
     var streamId: String? = null
-    var torrentId: String? = null
     try {
         // Igual que el streaming: se añaden los trackers por defecto, si no casi no hay peers.
         val magnet = buildP2pMagnetUri(
             infoHash,
-            (com.nuvio.app.features.p2p.P2pStreamingEngine.DEFAULT_TRACKERS + item.p2pTrackers).distinct(),
+            (P2pStreamingEngine.DEFAULT_TRACKERS + item.p2pTrackers).distinct(),
         )
-        torrentId = engine.addMagnet(magnet)
+        Log.i(TAG, "download=${item.id} metadata begin hash=${infoHash.take(12)} fileIdx=${item.p2pFileIdx ?: -1}")
+        val torrentId = P2pDownloadEngineHost.ensureTorrent(engine, infoHash, magnet)
         ensureActive()
+        Log.i(TAG, "download=${item.id} metadata ready elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
 
-        val stream = engine.prepareStream(
-            torrentId = torrentId,
-            fileIndex = item.p2pFileIdx,
-            filenameHint = item.p2pFilenameHint,
-        )
+        val stream = prepareDownloadStream(engine, torrentId, item)
         streamId = stream.id
         var localUrl = stream.url
+        Log.i(
+            TAG,
+            "download=${item.id} stream ready elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} " +
+                "selectedFile=${stream.fileIndex} fileBytes=${stream.fileSize}",
+        )
 
         // El motor es de streaming: solo descarga lo que alguien lee. Por eso se lee el archivo
         // desde el principio y se guarda mientras llega (si solo se esperara, se frena a medias).
@@ -242,11 +231,19 @@ private suspend fun transferAndroidP2pDownloadLocked(
         // Si se pausa o cancela, se corta la lectura bloqueada al momento.
         val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { call.cancel() }
         val lastDataAt = AtomicLong(System.currentTimeMillis())
+        val copiedSoFar = AtomicLong(offset)
         val stalled = AtomicBoolean(false)
         var reconnects = 0
         val watchdog = launch {
             while (isActive) {
                 delay(5_000L)
+                val stats = engine.stats.value
+                Log.i(
+                    TAG,
+                    "download=${item.id} copied=${copiedSoFar.get()} peers=${stats.connectedPeers} " +
+                        "seeds=${stats.connectedSeeds} downBps=${stats.downloadRateBytesPerSecond} " +
+                        "idleMs=${System.currentTimeMillis() - lastDataAt.get()}",
+                )
                 if (System.currentTimeMillis() - lastDataAt.get() > P2P_DOWNLOAD_RECONNECT_AFTER_MS) {
                     stalled.set(true)
                     call.cancel()
@@ -276,18 +273,28 @@ private suspend fun transferAndroidP2pDownloadLocked(
                     val contentLength = body.contentLength().takeIf { it >= 0L }
                     val total = knownTotal ?: range?.second ?: contentLength?.let { startingBytes + it }
                     var copied = startingBytes
+                    copiedSoFar.set(copied)
                     onProgress(copied, total)
                     body.byteStream().use { input ->
                         FileOutputStream(partial, resumed).use { output ->
-                            val buffer = ByteArray(64 * 1024)
+                            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+                            var loggedFirstData = false
                             while (true) {
                                 ensureActive()
                                 val size = input.read(buffer)
                                 if (size == -1) break
                                 output.write(buffer, 0, size)
                                 copied += size
+                                copiedSoFar.set(copied)
                                 lastDataAt.set(System.currentTimeMillis())
                                 reconnects = 0
+                                if (!loggedFirstData) {
+                                    loggedFirstData = true
+                                    Log.i(
+                                        TAG,
+                                        "download=${item.id} first data elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}",
+                                    )
+                                }
                                 onProgress(copied, total)
                             }
                             output.fd.sync()
@@ -303,17 +310,13 @@ private suspend fun transferAndroidP2pDownloadLocked(
                     if (!stalled.get()) throw error
                     stalled.set(false)
                     reconnects++
+                    Log.w(TAG, "download=${item.id} stalled, reconnect #$reconnects")
                     if (reconnects > P2P_DOWNLOAD_MAX_RECONNECTS) {
                         throw IOException("Torrent download stalled", error)
                     }
                     if (reconnects % 2 == 0) {
-                        val tid = torrentId ?: throw error
                         streamId?.let { id -> runCatching { engine.stopStream(id) } }
-                        val fresh = engine.prepareStream(
-                            torrentId = tid,
-                            fileIndex = item.p2pFileIdx,
-                            filenameHint = item.p2pFilenameHint,
-                        )
+                        val fresh = prepareDownloadStream(engine, torrentId, item)
                         streamId = fresh.id
                         localUrl = fresh.url
                     }
@@ -337,16 +340,15 @@ private suspend fun transferAndroidP2pDownloadLocked(
             watchdog.cancel()
             cancelHook?.dispose()
         }
+        Log.i(TAG, "download=${item.id} finished bytes=${copiedSoFar.get()} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
         partial
     } catch (error: Exception) {
         if (error is kotlinx.coroutines.CancellationException) throw error
         throw IOException(error.message ?: "Torrent download failed", error)
     } finally {
+        // El motor se queda vivo para la siguiente descarga: solo se cierra la lectura de este archivo.
         withContext(NonCancellable) {
             streamId?.let { id -> runCatching { engine.stopStream(id) } }
-            torrentId?.let { id -> runCatching { engine.removeTorrent(id) } }
-            runCatching { engine.shutdown() }
-            runCatching { engine.close() }
         }
     }
 }
