@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AutoSync toasts and the "Auto synced" label. Keep keys in sync across locales. -->
 <resources>
+<<<<<<< GRACIE
     <string name="autosync_toast_analyzing">Auto Sync • Analyzing…</string>
     <string name="autosync_toast_synced">Auto Sync • Subtitles synced</string>
     <string name="autosync_toast_synced_replaced">Auto Sync • Switched to a better-matching subtitle</string>
@@ -9,6 +10,21 @@
     <string name="autosync_toast_failed_no_reference">Auto Sync • No embedded subtitles to compare with • subtitle timing not changed</string>
     <string name="autosync_toast_failed_unsupported">Auto Sync • Subtitle format not supported • subtitle timing not changed</string>
     <string name="autosync_toast_failed_audio_fallback">Auto Sync • No match found • syncing to the audio…</string>
-    <string name="autosync_label_synced">Auto synced</string>
+||||||| NUVIO-1.1.0-beta.2
     <string name="autosync_toast_no_fit">Sync failed: these subtitles don’t match this version of the video.</string>
+=======
+>>>>>>> NUVIO-1.1.0-beta.4
+    <string name="autosync_label_synced">Auto synced</string>
+<<<<<<< GRACIE
+    <string name="autosync_toast_no_fit">Sync failed: these subtitles don’t match this version of the video.</string>
+||||||| NUVIO-1.1.0-beta.2
+=======
+    <string name="autosync_status_title">Auto Sync Status</string>
+    <string name="autosync_status_synced">Synced</string>
+    <string name="autosync_status_not_needed">Not needed</string>
+    <string name="autosync_status_in_progress">In progress</string>
+    <string name="autosync_status_no_fit">May not match</string>
+    <string name="autosync_status_no_reference">No embedded subtitles</string>
+    <string name="autosync_status_failed">Failed</string>
+>>>>>>> NUVIO-1.1.0-beta.4
 </resources>

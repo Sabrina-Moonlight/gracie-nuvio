@@ -3,11 +3,21 @@
 package com.nuvio.app.features.autosync
 
 import android.content.Context
+<<<<<<< GRACIE
 import android.util.Log
+||||||| NUVIO-1.1.0-beta.2
+import android.widget.Toast
+=======
+>>>>>>> NUVIO-1.1.0-beta.4
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+<<<<<<< GRACIE
 import com.nuvio.app.features.autosync.bubble.AutoSyncBubbleKind
 import com.nuvio.app.features.autosync.bubble.showAutoSyncMessage
+||||||| NUVIO-1.1.0-beta.2
+=======
+import com.nuvio.app.features.audiosync.AudioSyncFallback
+>>>>>>> NUVIO-1.1.0-beta.4
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
@@ -35,10 +45,18 @@ import com.nuvio.app.features.player.getAssHandlerCompat
 import com.nuvio.tv.libass.media.AssHandler
 import androidx.media3.common.MimeTypes
 import kotlinx.coroutines.withContext
+<<<<<<< GRACIE
 import nuvio.composeapp.generated.resources.autosync_toast_no_fit
 import kotlinx.coroutines.launch
 
 private const val TAG = "NuvioAutoSyncPlayer"
+||||||| NUVIO-1.1.0-beta.2
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.autosync_toast_no_fit
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+=======
+>>>>>>> NUVIO-1.1.0-beta.4
 
 internal class AutoSyncPlayerCoordinator(
     private val context: Context,
@@ -68,7 +86,10 @@ internal class AutoSyncPlayerCoordinator(
     private var job: Job? = null
     private var selectedBodyJob: Job? = null
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
+    private var contentType: String? = null
+    private var videoId: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
+<<<<<<< GRACIE
     /** Syncs to the audio when AutoSync keeps a subtitle's original timing. */
     private val audioFallback = AudioSyncFallback(
         context = context,
@@ -95,13 +116,28 @@ internal class AutoSyncPlayerCoordinator(
             EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
         }
     }
+||||||| NUVIO-1.1.0-beta.2
+=======
+    private var audioFallback: AudioSyncFallback? = null
+>>>>>>> NUVIO-1.1.0-beta.4
 
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(base = controller, coordinator = this)
 
+    fun setContent(contentType: String?, videoId: String?) {
+        this.contentType = contentType
+        this.videoId = videoId
+        audioFallback?.setContent(contentType, videoId)
+    }
+
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
         candidates = value.distinctBy { it.url }
+<<<<<<< GRACIE
         audioFallback.setCandidates(candidates.map { Triple(it.url, it.language, it.name) })
+||||||| NUVIO-1.1.0-beta.2
+=======
+        audioFallback?.setCandidates(candidates)
+>>>>>>> NUVIO-1.1.0-beta.4
     }
 
     fun setContent(type: String, videoId: String) = audioFallback.setContent(type, videoId)
@@ -119,13 +155,62 @@ internal class AutoSyncPlayerCoordinator(
         job = null
         selectedBodyJob?.cancel()
         selectedBodyJob = null
+        audioFallback?.stop()
     }
 
+<<<<<<< GRACIE
     /**
      * Attaches [url] through Nuvio's own [attach] without AutoSync. If Nuvio rendered it with the
      * sidecar, records its MIME type; otherwise Nuvio reloads the media item for it, so any
      * previous sidecar subtitle is stopped to keep the two renderers from overlapping.
      */
+||||||| NUVIO-1.1.0-beta.2
+    fun dispose() {
+        cancel()
+        forgetLibassCopies()
+        appliedListener = null
+    }
+
+    /** The subtitle is replaced or cleared: libass must load the original again next time. */
+    fun forgetLibassCopies() {
+        AutoSyncLibassSubtitles.clear(player.getAssHandlerCompat())
+    }
+
+=======
+    fun dispose() {
+        cancel()
+        audioFallback?.release()
+        audioFallback = null
+        forgetLibassCopies()
+        appliedListener = null
+    }
+
+    private fun ensureAudioFallback(): AudioSyncFallback? {
+        audioFallback?.let { return it }
+        return AudioSyncFallback.forExoPlayer(
+            context = context,
+            scope = scope,
+            player = player,
+            sidecar = sidecar,
+            sourceUrl = sourceUrl,
+            sourceHeaders = sourceHeaders,
+            getSubtitleHeaders = getSubtitleHeaders,
+            onMimeTypeSelected = onMimeTypeSelected,
+            onSubtitleDelayChanged = onSubtitleDelayChanged,
+            getAppliedListener = { appliedListener },
+        )?.also { fallback ->
+            fallback.setContent(contentType, videoId)
+            fallback.setCandidates(candidates)
+            audioFallback = fallback
+        }
+    }
+
+    /** The subtitle is replaced or cleared: libass must load the original again next time. */
+    fun forgetLibassCopies() {
+        AutoSyncLibassSubtitles.clear(player.getAssHandlerCompat())
+    }
+
+>>>>>>> NUVIO-1.1.0-beta.4
     fun attachWithoutAutoSync(url: String, attach: (String) -> Unit) {
         cancel()
         forgetLibassCopies()
@@ -139,6 +224,7 @@ internal class AutoSyncPlayerCoordinator(
         }
     }
 
+<<<<<<< GRACIE
     fun forgetLibassCopies() {
         AutoSyncLibassSubtitles.clear(player.getAssHandlerCompat())
     }
@@ -155,10 +241,37 @@ internal class AutoSyncPlayerCoordinator(
         candidateScope: AutoSyncCandidateScope,
         fallbackAttach: (String) -> Unit,
     ) {
+||||||| NUVIO-1.1.0-beta.2
+    private fun showFailure(token: Long, resource: StringResource) {
+        scope.launch {
+            val text = getString(resource)
+            if (operationToken == token) Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String) -> Unit) {
+=======
+    fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String) -> Unit) {
+>>>>>>> NUVIO-1.1.0-beta.4
         cancel()
         forgetLibassCopies()
+<<<<<<< GRACIE
         if (LiveTvPlaybackRegistry.isLiveTv(sourceUrl) ||
             !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true) || sourceUrl.startsWith("file:", true))) {
+||||||| NUVIO-1.1.0-beta.2
+        val token = operationToken
+        AutoSyncPreferencesRepository.ensureLoaded()
+        if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
+            AutoSyncStartAction.ATTACH_ORIGINAL ||
+            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
+=======
+        val token = operationToken
+        AutoSyncPreferencesRepository.ensureLoaded()
+        if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
+            AutoSyncStartAction.ATTACH_ORIGINAL ||
+            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))
+        ) {
+>>>>>>> NUVIO-1.1.0-beta.4
             fallbackAttach(url)
             return
         }
@@ -200,16 +313,29 @@ internal class AutoSyncPlayerCoordinator(
                 url = url,
                 headers = subtitleHeaders,
                 useLibass = useLibass,
+<<<<<<< GRACIE
                 rawBodyLoader = {
                     selectedSubtitleBodyDeferred.await()
                         ?: throw IllegalStateException("Subtitle body unavailable")
                 },
             )
         ) {
+||||||| NUVIO-1.1.0-beta.2
+                rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
+            )) {
+=======
+                rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
+            )
+        ) {
+>>>>>>> NUVIO-1.1.0-beta.4
             fallbackAttach(url)
             showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
             return
         }
+
+        val fallback = ensureAudioFallback()
+        fallback?.arm()
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
 
         selectedBodyJob = scope.launch {
             val body = try {
@@ -302,6 +428,7 @@ internal class AutoSyncPlayerCoordinator(
                 } else {
                     null
                 }
+<<<<<<< GRACIE
             if (secondarySeed != null) {
                 searchLanguage = secondarySeed.language
                 resolved = AutomaticSubtitleSync.findTimelineRetime(
@@ -318,9 +445,30 @@ internal class AutoSyncPlayerCoordinator(
                 val secondaryLanguage = searchLanguage
                 AutoSyncDebugLog.info {
                     "secondaryLanguage=$secondaryLanguage matched=$matched"
+||||||| NUVIO-1.1.0-beta.2
+                currentCoroutineContext().ensureActive()
+                if (token != operationToken) return@launch
+                if (resolved == null) {
+                    restoreOriginalIfRelevant()
+                    showNoFit(token, outcome)
+                    return@launch
+=======
+                currentCoroutineContext().ensureActive()
+                if (token != operationToken) return@launch
+                if (resolved == null) {
+                    restoreOriginalIfRelevant()
+                    val audioTakesOver = outcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
+                        fallback?.takeOver(url) == true
+                    if (!audioTakesOver) {
+                        fallback?.disarm()
+                        AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                    }
+                    return@launch
+>>>>>>> NUVIO-1.1.0-beta.4
                 }
             }
 
+<<<<<<< GRACIE
             if (resolved == null) {
                 restoreOriginalSubtitleIfSidecarFailed()
                 // Original timing kept: sync it to the audio instead, when AutoSync found nothing
@@ -339,8 +487,55 @@ internal class AutoSyncPlayerCoordinator(
                     AutoSyncDebugLog.finishAndCopy(
                         context = context,
                         decision = "REJECT V2 - original sidecar timing kept",
+||||||| NUVIO-1.1.0-beta.2
+                val chosenUrl = resolved.subtitleUrl
+                val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
+                val withinTolerance = tolerance > 0 && chosenUrl == url &&
+                    resolved.timeline.maxAlignmentShiftMs() <= tolerance
+                val applied = when {
+                    withinTolerance -> sidecar.activeSidecarSubtitleKey == url
+                    chosenUrl == url -> applyAutoSyncSidecarTimeline(sidecar, url, resolved.timeline)
+                    sidecar.activeSidecarSubtitleKey == null && sidecar.startSidecarAddonSubtitle(
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders,
+                        useLibass = useLibass,
+                        rawBodyLoader = resolved.subtitleBody?.let { body -> suspend { body } },
+                    ) -> applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)
+                    else -> replaceAutoSyncSidecarSubtitle(
+                        sidecar = sidecar,
+                        expectedCurrentUrl = url,
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders,
+                        rawBody = resolved.subtitleBody,
+                        useLibass = useLibass,
+                        timeline = resolved.timeline,
+=======
+                fallback?.disarm()
+                val chosenUrl = resolved.subtitleUrl
+                val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
+                val withinTolerance = tolerance > 0 && chosenUrl == url &&
+                    resolved.timeline.maxAlignmentShiftMs() <= tolerance
+                val applied = when {
+                    withinTolerance -> sidecar.activeSidecarSubtitleKey == url
+                    chosenUrl == url -> applyAutoSyncSidecarTimeline(sidecar, url, resolved.timeline)
+                    sidecar.activeSidecarSubtitleKey == null && sidecar.startSidecarAddonSubtitle(
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders,
+                        useLibass = useLibass,
+                        rawBodyLoader = resolved.subtitleBody?.let { body -> suspend { body } },
+                    ) -> applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)
+                    else -> replaceAutoSyncSidecarSubtitle(
+                        sidecar = sidecar,
+                        expectedCurrentUrl = url,
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders,
+                        rawBody = resolved.subtitleBody,
+                        useLibass = useLibass,
+                        timeline = resolved.timeline,
+>>>>>>> NUVIO-1.1.0-beta.4
                     )
                 }
+<<<<<<< GRACIE
                 showToast(if (audioTakesOver) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Failure) {
                     if (audioTakesOver) {
                         getString(Res.string.autosync_toast_failed_audio_fallback)
@@ -411,6 +606,20 @@ internal class AutoSyncPlayerCoordinator(
                                 "REJECT V2 replacement - original sidecar preserved"
                             },
                     )
+||||||| NUVIO-1.1.0-beta.2
+                currentCoroutineContext().ensureActive()
+                if (token != operationToken) return@launch
+                if (!applied) {
+                    restoreOriginalIfRelevant()
+                    return@launch
+=======
+                currentCoroutineContext().ensureActive()
+                if (token != operationToken) return@launch
+                if (!applied) {
+                    restoreOriginalIfRelevant()
+                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                    return@launch
+>>>>>>> NUVIO-1.1.0-beta.4
                 }
                 showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
                 return@launch
@@ -418,7 +627,33 @@ internal class AutoSyncPlayerCoordinator(
 
             if (chosenUrl != url) {
                 onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
+<<<<<<< GRACIE
+||||||| NUVIO-1.1.0-beta.2
+                onSubtitleDelayChanged(0)
+                appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.mark(chosenUrl)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (token != operationToken) return@launch
+                restoreOriginalIfRelevant()
+=======
+                onSubtitleDelayChanged(0)
+                appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.mark(
+                    chosenUrl,
+                    if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                fallback?.disarm()
+                if (token != operationToken) return@launch
+                restoreOriginalIfRelevant()
+                AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+>>>>>>> NUVIO-1.1.0-beta.4
             }
+<<<<<<< GRACIE
             onSubtitleDelayChanged(0)
             appliedListener?.invoke(chosenUrl, 0)
             AutoSyncSyncedSubtitle.mark(chosenUrl)
@@ -446,7 +681,17 @@ internal class AutoSyncPlayerCoordinator(
                         },
                 )
             }
+||||||| NUVIO-1.1.0-beta.2
+        }
+    }
+=======
+        }.also { activeJob ->
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+        }
+    }
+>>>>>>> NUVIO-1.1.0-beta.4
 
+<<<<<<< GRACIE
             showToast(AutoSyncBubbleKind.Success) {
                 getString(
                     when {
@@ -463,6 +708,36 @@ internal class AutoSyncPlayerCoordinator(
         }
     }
 
+||||||| NUVIO-1.1.0-beta.2
+    /** Only a confirmed no-fit is worth telling the viewer; every other failure stays silent. */
+    private fun showNoFit(token: Long, outcome: AutoSyncAnalysisOutcome?) {
+        if (outcome == AutoSyncAnalysisOutcome.NO_FIT) showFailure(token, Res.string.autosync_toast_no_fit)
+    }
+
+    /**
+     * ASS/SSA add-on subtitles drawn by libass. Nuvio loads the original as usual and libass keeps
+     * showing it while the analysis runs. A confident result is applied by loading a copy whose
+     * timestamps are rewritten into libass's track for it ([AutoSyncLibassSubtitles]), so styling is
+     * kept and the media source is not reloaded.
+     *
+     * The startup search tries ASS/SSA candidates first, so the styling is kept whenever one fits.
+     * Only when none does are the other formats tried; a fitting SRT/VTT is then attached through
+     * Nuvio's sidecar and retimed there, and the ASS subtitle is put back if that fails. A synced
+     * subtitle without styling beats a styled one that is out of sync.
+     */
+=======
+    /**
+     * ASS/SSA add-on subtitles drawn by libass. Nuvio loads the original as usual and libass keeps
+     * showing it while the analysis runs. A confident result is applied by loading a copy whose
+     * timestamps are rewritten into libass's track for it ([AutoSyncLibassSubtitles]), so styling is
+     * kept and the media source is not reloaded.
+     *
+     * The startup search tries ASS/SSA candidates first, so the styling is kept whenever one fits.
+     * Only when none does are the other formats tried; a fitting SRT/VTT is then attached through
+     * Nuvio's sidecar and retimed there, and the ASS subtitle is put back if that fails. A synced
+     * subtitle without styling beats a styled one that is out of sync.
+     */
+>>>>>>> NUVIO-1.1.0-beta.4
     private fun startLibass(
         token: Long,
         url: String,
@@ -476,6 +751,8 @@ internal class AutoSyncPlayerCoordinator(
         EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
         fun isAss(candidateUrl: String) =
             PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
+
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
 
         job = scope.launch {
             try {
@@ -516,7 +793,13 @@ internal class AutoSyncPlayerCoordinator(
                 currentCoroutineContext().ensureActive()
                 if (token != libassOperationToken) return@launch
                 if (resolved == null) {
+<<<<<<< GRACIE
                     showToast(AutoSyncBubbleKind.Failure) { buildAutoSyncFailureToast(outcome) }
+||||||| NUVIO-1.1.0-beta.2
+                    showNoFit(token, outcome)
+=======
+                    AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+>>>>>>> NUVIO-1.1.0-beta.4
                     return@launch
                 }
 
@@ -525,17 +808,32 @@ internal class AutoSyncPlayerCoordinator(
                     // Nuvio's own switch shows the SRT/VTT through the sidecar; retime it there.
                     attach(chosenUrl)
                     if (!applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)) {
+<<<<<<< GRACIE
                         if (token == libassOperationToken) {
                             attach(url)
                             showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
                         }
+||||||| NUVIO-1.1.0-beta.2
+                        if (token == operationToken) attach(url)
+=======
+                        if (token == operationToken) {
+                            attach(url)
+                            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                        }
+>>>>>>> NUVIO-1.1.0-beta.4
                         return@launch
                     }
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
                     onSubtitleDelayChanged(0)
                     appliedListener?.invoke(chosenUrl, 0)
+<<<<<<< GRACIE
                     AutoSyncSyncedSubtitle.mark(chosenUrl)
                     showToast(AutoSyncBubbleKind.Success) { getString(Res.string.autosync_toast_synced_replaced) }
+||||||| NUVIO-1.1.0-beta.2
+                    AutoSyncSyncedSubtitle.mark(chosenUrl)
+=======
+                    AutoSyncSyncedSubtitle.mark(chosenUrl, AutoSyncState.SYNCED)
+>>>>>>> NUVIO-1.1.0-beta.4
                     return@launch
                 }
                 val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
@@ -549,10 +847,19 @@ internal class AutoSyncPlayerCoordinator(
                     )
                     val retimed = withContext(autoSyncCpuDispatcher) {
                         AutoSyncSubtitleTextRetimer.retime(body, resolved.timeline)
+<<<<<<< GRACIE
                     } ?: run {
                         showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
                         return@launch
                     }
+||||||| NUVIO-1.1.0-beta.2
+                    } ?: return@launch
+=======
+                    } ?: run {
+                        if (token == operationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                        return@launch
+                    }
+>>>>>>> NUVIO-1.1.0-beta.4
                     currentCoroutineContext().ensureActive()
                     if (token != libassOperationToken) return@launch
                     val trackId = addonSubtitleTrackId(chosenUrl)
@@ -566,13 +873,30 @@ internal class AutoSyncPlayerCoordinator(
                 }
                 onSubtitleDelayChanged(0)
                 appliedListener?.invoke(chosenUrl, 0)
+<<<<<<< GRACIE
                 AutoSyncSyncedSubtitle.mark(chosenUrl)
                 showToast(AutoSyncBubbleKind.Success) { getString(Res.string.autosync_toast_synced) }
+||||||| NUVIO-1.1.0-beta.2
+                AutoSyncSyncedSubtitle.mark(chosenUrl)
+=======
+                AutoSyncSyncedSubtitle.mark(
+                    chosenUrl,
+                    if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+                )
+>>>>>>> NUVIO-1.1.0-beta.4
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+<<<<<<< GRACIE
                 if (token == libassOperationToken) showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
+||||||| NUVIO-1.1.0-beta.2
+                // Technical failures stay silent: libass keeps showing the original subtitle.
+=======
+                if (token == operationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+>>>>>>> NUVIO-1.1.0-beta.4
             }
+        }.also { activeJob ->
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
         }
     }
 }

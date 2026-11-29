@@ -8,13 +8,51 @@ import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
 import kotlinx.coroutines.flow.collect
 
+<<<<<<< GRACIE
+||||||| NUVIO-1.1.0-beta.2
+private fun List<AddonSubtitle>.toAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =
+    map { subtitle ->
+        AutoSyncSubtitleCandidate(
+            url = subtitle.url,
+            language = subtitle.language,
+            name = subtitle.display,
+        )
+    }
+
+=======
+private fun List<AddonSubtitle>.toAutoSyncCandidates(
+    headersByUrl: Map<String, Map<String, String>> = emptyMap(),
+): List<AutoSyncSubtitleCandidate> =
+    map { subtitle ->
+        AutoSyncSubtitleCandidate(
+            url = subtitle.url,
+            language = subtitle.language,
+            name = subtitle.addonName?.takeIf { it.isNotBlank() } ?: subtitle.display,
+            headers = headersByUrl[subtitle.url].orEmpty(),
+        )
+    }
+
+private fun PlayerScreenRuntime.externalSubtitleHeadersByUrl(): Map<String, Map<String, String>> =
+    externalSubtitles.associate { it.url to it.headers.orEmpty() }
+
+>>>>>>> NUVIO-1.1.0-beta.4
 private fun PlayerScreenRuntime.currentAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =
+<<<<<<< GRACIE
     // Paso 2: no buscar entre otros subtítulos; ir directo al reconocimiento de voz.
     emptyList()
+||||||| NUVIO-1.1.0-beta.2
+    addonSubtitles.toAutoSyncCandidates()
+=======
+    addonSubtitles.toAutoSyncCandidates(externalSubtitleHeadersByUrl())
+>>>>>>> NUVIO-1.1.0-beta.4
 
 internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller: PlayerEngineController,
 ) {
+    controller.setAutoSyncContent(
+        contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
+        videoId = activeVideoId?.takeIf { it.isNotBlank() },
+    )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
@@ -57,6 +95,7 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         preferredSubtitleSelectionApplied = false
         refreshTracks()
     }
+<<<<<<< GRACIE
     LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId) {
         // Sin esto el sync no busca subtítulos en inglés de referencia y el español queda lento.
         val controller = playerController as? AutoSyncPlayerController ?: return@LaunchedEffect
@@ -64,11 +103,39 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         val videoId = activeVideoId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         controller.setAutoSyncContent(type, videoId)
     }
+||||||| NUVIO-1.1.0-beta.2
+=======
+    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId) {
+        playerController?.setAutoSyncContent(
+            contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
+            videoId = activeVideoId?.takeIf { it.isNotBlank() },
+        )
+    }
+>>>>>>> NUVIO-1.1.0-beta.4
     LaunchedEffect(playerController, externalSubtitles) {
         val controller = playerController ?: return@LaunchedEffect
+<<<<<<< GRACIE
         SubtitleRepository.addonSubtitles.collect { _ ->
             // Paso 2: no alimentar candidatos alternativos; el modelo de voz es el camino.
             controller.setAutoSyncSubtitleCandidates(emptyList())
+||||||| NUVIO-1.1.0-beta.2
+        SubtitleRepository.addonSubtitles.collect { repositorySubtitles ->
+            controller.setAutoSyncSubtitleCandidates(
+                mergeStreamAndAddonSubtitles(
+                    repositorySubtitles,
+                    externalSubtitles,
+                ).toAutoSyncCandidates(),
+            )
+=======
+        val headersByUrl = externalSubtitleHeadersByUrl()
+        SubtitleRepository.addonSubtitles.collect { repositorySubtitles ->
+            controller.setAutoSyncSubtitleCandidates(
+                mergeStreamAndAddonSubtitles(
+                    repositorySubtitles,
+                    externalSubtitles,
+                ).toAutoSyncCandidates(headersByUrl),
+            )
+>>>>>>> NUVIO-1.1.0-beta.4
         }
     }
 }
