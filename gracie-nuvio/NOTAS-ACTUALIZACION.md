@@ -57,3 +57,10 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - `AndroidDownloadScheduler.execute`: los subtítulos se bajan en paralelo con el vídeo (antes retrasaban el inicio hasta ~25 s).
 - `DownloadsRepository.buildFileName`: en torrents usa la extensión del nombre real (`behaviorHints.filename`) en vez de `.mp4` fijo.
 - Para depurar un torrent que no baja: `adb logcat -s NuvioDownloadP2P` (muestra metadatos, peers, velocidad y reconexiones).
+
+## Qué pasó en 1.1.0-beta.2 → 1.1.0-beta.4
+- 31 choques de texto en 4 grupos (config, app, AutoSync ×3), resueltos en entregas v02 a v07; revisión final en v08.
+- **Audio sync unificado (v09):** se borró la carpeta `features/player/audiosync/` de Gracie (23 archivos). Ahora solo existe el sistema de Nuvio (`features/audiosync/`), también para ExoPlayer: `AutoSyncPlayerCoordinator.android` usa `AudioSyncFallback.forExoPlayer(...)` (puede ser null si el ajuste está apagado). `AutoSyncExtractorsFactory` ya no añade su propia copia de audio: `PlayerEngine.android` ya la añade con `AudioSyncTaps`. Si la carpeta `player/audiosync` reaparece tras Update Nuvio, es vieja: bórrala.
+- **Trampa de textos:** Nuvio y Gracie tienen cada uno un `audio_sync_strings.xml` (mismo nombre, distinto contenido). El workflow se quedó con el de Gracie y se perdieron los `audio_sync_setting_*`, `audio_sync_model_*`, `audio_sync_sampling_*` y `licenses_attributions_audio_sync_*` de Nuvio. Se recrearon en `audio_sync_nuvio_strings.xml` (values y values-es). Tras cada actualización compara los `Res.string.X` usados con los definidos.
+- Seek Preview: no reapareció. Idiomas: sin `uk`/`zh` nuevos.
+- Se devolvió `showFileSizeBadgesSnapshot` (la usa usenet).

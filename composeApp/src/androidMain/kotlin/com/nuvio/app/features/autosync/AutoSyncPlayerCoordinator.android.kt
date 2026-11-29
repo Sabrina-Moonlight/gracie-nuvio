@@ -11,7 +11,7 @@ import com.nuvio.app.features.autosync.bubble.showAutoSyncMessage
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
-import com.nuvio.app.features.player.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.reshaped.livetv.LiveTvPlaybackRegistry
 import androidx.media3.datasource.DataSource
 import nuvio.composeapp.generated.resources.Res
@@ -68,22 +68,21 @@ internal class AutoSyncPlayerCoordinator(
     private var job: Job? = null
     private var selectedBodyJob: Job? = null
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
+    private var contentType: String? = null
+    private var videoId: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     /** Syncs to the audio when AutoSync keeps a subtitle's original timing. */
-    private val audioFallback = AudioSyncFallback(
+    private val audioFallback: AudioSyncFallback? = AudioSyncFallback.forExoPlayer(
         context = context,
         scope = scope,
         player = player,
         sidecar = sidecar,
         sourceUrl = sourceUrl,
-        sourceAudioUrl = sourceAudioUrl,
-        dataSourceFactory = dataSourceFactory,
+        sourceHeaders = sourceHeaders,
         getSubtitleHeaders = getSubtitleHeaders,
-        onSubtitleReplaced = { url ->
-            onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
-            onSubtitleDelayChanged(0)
-            appliedListener?.invoke(url, 0)
-        },
+        onMimeTypeSelected = onMimeTypeSelected,
+        onSubtitleDelayChanged = onSubtitleDelayChanged,
+        getAppliedListener = { appliedListener },
     )
 
     init {
@@ -99,12 +98,16 @@ internal class AutoSyncPlayerCoordinator(
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(base = controller, coordinator = this)
 
-    fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
-        candidates = value.distinctBy { it.url }
-        audioFallback.setCandidates(candidates.map { Triple(it.url, it.language, it.name) })
+    fun setContent(contentType: String?, videoId: String?) {
+        this.contentType = contentType
+        this.videoId = videoId
+        audioFallback?.setContent(contentType, videoId)
     }
 
-    fun setContent(type: String, videoId: String) = audioFallback.setContent(type, videoId)
+    fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
+        candidates = value.distinctBy { it.url }
+        audioFallback?.setCandidates(candidates)
+    }
 
     fun setAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
@@ -114,11 +117,12 @@ internal class AutoSyncPlayerCoordinator(
 
     fun cancel() {
         libassOperationToken++
-        audioFallback.stop()
+        audioFallback?.stop()
         job?.cancel()
         job = null
         selectedBodyJob?.cancel()
         selectedBodyJob = null
+        audioFallback?.stop()
     }
 
     /**
@@ -146,7 +150,7 @@ internal class AutoSyncPlayerCoordinator(
     fun dispose() {
         forgetLibassCopies()
         cancel()
-        audioFallback.release()
+        audioFallback?.release()
         appliedListener = null
     }
 
@@ -211,6 +215,9 @@ internal class AutoSyncPlayerCoordinator(
             return
         }
 
+        audioFallback?.arm()
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
+
         selectedBodyJob = scope.launch {
             val body = try {
                 AutomaticSubtitleSync.downloadSubtitleBody(
@@ -239,7 +246,6 @@ internal class AutoSyncPlayerCoordinator(
         }
 
         onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
-        audioFallback.arm(url)
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -330,9 +336,9 @@ internal class AutoSyncPlayerCoordinator(
                         analysisOutcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
                         sidecar.activeSidecarSubtitleKey == url
                     ) {
-                        audioFallback.takeOver(url)
+                        audioFallback?.takeOver(url) ?: false
                     } else {
-                        audioFallback.disarm()
+                        audioFallback?.disarm()
                         false
                     }
                 if (AutoSyncDebugLog.ENABLED) {
@@ -341,6 +347,7 @@ internal class AutoSyncPlayerCoordinator(
                         decision = "REJECT V2 - original sidecar timing kept",
                     )
                 }
+                if (!audioTakesOver) AutoSyncSyncedSubtitle.mark(url, analysisOutcome.toFailureState())
                 showToast(if (audioTakesOver) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Failure) {
                     if (audioTakesOver) {
                         getString(Res.string.autosync_toast_failed_audio_fallback)
@@ -398,7 +405,7 @@ internal class AutoSyncPlayerCoordinator(
                 )
             }
 
-            audioFallback.disarm()
+            audioFallback?.disarm()
             if (!applied) {
                 restoreOriginalSubtitleIfSidecarFailed()
                 if (AutoSyncDebugLog.ENABLED) {
@@ -421,7 +428,10 @@ internal class AutoSyncPlayerCoordinator(
             }
             onSubtitleDelayChanged(0)
             appliedListener?.invoke(chosenUrl, 0)
-            AutoSyncSyncedSubtitle.mark(chosenUrl)
+            AutoSyncSyncedSubtitle.mark(
+                chosenUrl,
+                if (withinToleranceMs != null) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+            )
 
             AutoSyncDebugLog.info {
                 "AUTO APPLY V2 sidecar=true bufferPreserved=true " +
@@ -477,6 +487,8 @@ internal class AutoSyncPlayerCoordinator(
         fun isAss(candidateUrl: String) =
             PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
 
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
+
         job = scope.launch {
             try {
                 var outcome: AutoSyncAnalysisOutcome? = null
@@ -517,6 +529,7 @@ internal class AutoSyncPlayerCoordinator(
                 if (token != libassOperationToken) return@launch
                 if (resolved == null) {
                     showToast(AutoSyncBubbleKind.Failure) { buildAutoSyncFailureToast(outcome) }
+                    AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
                     return@launch
                 }
 
@@ -528,6 +541,7 @@ internal class AutoSyncPlayerCoordinator(
                         if (token == libassOperationToken) {
                             attach(url)
                             showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
+                            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
                         }
                         return@launch
                     }
@@ -550,6 +564,7 @@ internal class AutoSyncPlayerCoordinator(
                     val retimed = withContext(autoSyncCpuDispatcher) {
                         AutoSyncSubtitleTextRetimer.retime(body, resolved.timeline)
                     } ?: run {
+                        if (token == libassOperationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
                         showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
                         return@launch
                     }
@@ -572,7 +587,10 @@ internal class AutoSyncPlayerCoordinator(
                 throw cancel
             } catch (_: Exception) {
                 if (token == libassOperationToken) showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
+                if (token == libassOperationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
             }
+        }.also { activeJob ->
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
         }
     }
 }

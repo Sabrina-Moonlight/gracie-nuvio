@@ -15,6 +15,10 @@ private fun PlayerScreenRuntime.currentAutoSyncCandidates(): List<AutoSyncSubtit
 internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller: PlayerEngineController,
 ) {
+    controller.setAutoSyncContent(
+        contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
+        videoId = activeVideoId?.takeIf { it.isNotBlank() },
+    )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
@@ -58,11 +62,10 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         refreshTracks()
     }
     LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId) {
-        // Sin esto el sync no busca subtítulos en inglés de referencia y el español queda lento.
-        val controller = playerController as? AutoSyncPlayerController ?: return@LaunchedEffect
-        val type = activeAddonSubtitleType.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val videoId = activeVideoId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        controller.setAutoSyncContent(type, videoId)
+        playerController?.setAutoSyncContent(
+            contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
+            videoId = activeVideoId?.takeIf { it.isNotBlank() },
+        )
     }
     LaunchedEffect(playerController, externalSubtitles) {
         val controller = playerController ?: return@LaunchedEffect
