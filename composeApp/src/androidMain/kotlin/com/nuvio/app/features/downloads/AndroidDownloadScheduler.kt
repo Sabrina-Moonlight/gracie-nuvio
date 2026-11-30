@@ -49,31 +49,40 @@ internal class AndroidDownloadScheduler(val context: Context) {
         if (existing && Build.VERSION.SDK_INT >= 34) return transfer
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                check(jobScheduler().schedule(buildJob(transfer)) == JobScheduler.RESULT_SUCCESS) {
-                    "Android could not start the download. Open the app and try again."
+                // Android rechaza estos trabajos si la app no esta a la vista (por ejemplo, al
+                // arrancar la siguiente descarga de la cola). En ese caso usamos WorkManager.
+                val scheduled = try {
+                    jobScheduler().schedule(buildJob(transfer)) == JobScheduler.RESULT_SUCCESS
+                } catch (error: Exception) {
+                    false
                 }
+                if (!scheduled) enqueueWork(item, transfer, existing)
             } else {
-                val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
-                    .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                    .build()
-                val operation = WorkManager.getInstance(context).enqueueUniqueWork(
-                    workName(transfer), if (existing) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, work,
-                )
-                operation.result.addListener({
-                    try {
-                        operation.result.get()
-                    } catch (error: Exception) {
-                        fail(transfer, error)
-                        notifyCurrent(item.fileName)
-                    }
-                }, ContextCompat.getMainExecutor(context))
+                enqueueWork(item, transfer, existing)
             }
         } catch (error: Exception) {
             fail(transfer, error)
         }
         return store.get(item.fileName) ?: transfer
+    }
+
+    private fun enqueueWork(item: DownloadItem, transfer: AndroidDownloadTransfer, existing: Boolean) {
+        val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
+            .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        val operation = WorkManager.getInstance(context).enqueueUniqueWork(
+            workName(transfer), if (existing) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, work,
+        )
+        operation.result.addListener({
+            try {
+                operation.result.get()
+            } catch (error: Exception) {
+                fail(transfer, error)
+                notifyCurrent(item.fileName)
+            }
+        }, ContextCompat.getMainExecutor(context))
     }
 
     @RequiresApi(34)
@@ -134,7 +143,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
 
     private fun cancelScheduled(transfer: AndroidDownloadTransfer) {
         if (Build.VERSION.SDK_INT >= 34) jobScheduler().cancel(transfer.jobId)
-        else WorkManager.getInstance(context).cancelUniqueWork(workName(transfer))
+        WorkManager.getInstance(context).cancelUniqueWork(workName(transfer))
     }
 
     suspend fun execute(

@@ -6,6 +6,11 @@ import com.nuvio.app.features.p2p.buildP2pMagnetUri
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +38,14 @@ object DownloadsRepository {
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
 
+    // Gracie: reintento automatico. Si una descarga falla, se vuelve a lanzar sola
+    // (espera 5 s, luego 10 s, 15 s...) hasta MAX_AUTO_RETRIES veces. Despues queda en
+    // "Failed" y ella puede usar el boton de reintentar como antes.
+    private const val MAX_AUTO_RETRIES = 6
+    private const val AUTO_RETRY_STEP_MS = 5_000L
+    private val autoRetryCounts = mutableMapOf<String, Int>()
+    private val autoRetryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     fun ensureLoaded() {
         if (hasLoaded) return
         loadFromDisk()
@@ -50,6 +63,7 @@ object DownloadsRepository {
         activeHandles.values.forEach(DownloadsTaskHandle::cancel)
         activeHandles.clear()
         pendingStarts.clear()
+        autoRetryCounts.clear()
         hasLoaded = false
         _hasUnseenCompleted.value = false
         _uiState.value = DownloadsUiState()
@@ -226,6 +240,8 @@ object DownloadsRepository {
             p2pInfoHash = if (httpUrl == null && canUseP2p) p2pHash else null,
             p2pFileIdx = if (httpUrl == null && canUseP2p) stream.p2pFileIdx else null,
             p2pTrackers = if (httpUrl == null && canUseP2p) stream.p2pTrackers else emptyList(),
+            originalMagnetUri = stream.torrentMagnetUri?.takeIf { it.isNotBlank() }
+                ?: p2pHash?.let { runCatching { buildP2pMagnetUri(it, stream.p2pTrackers) }.getOrNull() },
             p2pFilenameHint = if (httpUrl == null && canUseP2p) {
                 stream.behaviorHints.filename?.takeIf { it.isNotBlank() }
             } else {
@@ -304,6 +320,7 @@ object DownloadsRepository {
     }
 
     fun retryDownload(downloadId: String) {
+        autoRetryCounts.remove(downloadId)
         resumeDownload(downloadId)
     }
 
@@ -399,6 +416,17 @@ object DownloadsRepository {
         }
     }
 
+    private fun scheduleAutoRetry(downloadId: String) {
+        val attempt = (autoRetryCounts[downloadId] ?: 0) + 1
+        if (attempt > MAX_AUTO_RETRIES) return
+        autoRetryCounts[downloadId] = attempt
+        autoRetryScope.launch {
+            delay(AUTO_RETRY_STEP_MS * attempt)
+            val current = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return@launch
+            if (current.status == DownloadStatus.Failed) resumeDownload(downloadId)
+        }
+    }
+
     private fun launchDownload(item: DownloadItem) {
         val request = DownloadPlatformRequest(item)
 
@@ -420,6 +448,7 @@ object DownloadsRepository {
             },
             onSuccess = { localFileUri, totalBytes ->
                 activeHandles.remove(item.id)
+                autoRetryCounts.remove(item.id)
                 mutateItem(item.id) { current ->
                     if (current.status != DownloadStatus.Downloading) return@mutateItem current
                     current.copy(
@@ -451,6 +480,7 @@ object DownloadsRepository {
                     }
                 }
                 startPendingDownloads()
+                scheduleAutoRetry(item.id)
             },
             onPaused = {
                 activeHandles.remove(item.id)

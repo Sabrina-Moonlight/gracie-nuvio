@@ -48,6 +48,11 @@ data class DownloadItem(
     val p2pFileIdx: Int? = null,
     val p2pTrackers: List<String> = emptyList(),
     val p2pFilenameHint: String? = null,
+    /**
+     * Gracie: magnet/torrent original, guardado por si acaso. Se rellena tambien cuando la descarga
+     * va por un link de Debrid (que caduca) para no perder el torrent de origen. No se usa para descargar.
+     */
+    val originalMagnetUri: String? = null,
     val localFileUri: String? = null,
     val fileName: String,
     val status: DownloadStatus,
