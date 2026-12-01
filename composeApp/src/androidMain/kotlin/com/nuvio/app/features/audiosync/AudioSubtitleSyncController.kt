@@ -199,6 +199,8 @@ internal class AudioSubtitleSyncController(
         val uri: Uri,
         val dataSourceFactory: DataSource.Factory,
         val extractorsFactory: ExtractorsFactory,
+        /** A local torrent engine: sampled gently (one connection, small reads) so playback is not slowed. */
+        val localEngine: Boolean = false,
     )
 
     @Volatile
@@ -371,8 +373,8 @@ internal class AudioSubtitleSyncController(
 
     /**
      * The stream the player is reading for the source [forSourceKey], so short stretches of audio from across the film can be
-     * sampled ahead of playback (see [AudioSpotSampler]). Not called for streams where random
-     * access would compete with playback (a local torrent engine).
+     * sampled ahead of playback (see [AudioSpotSampler]). A local torrent engine is sampled on the
+     * low setting only, because random access would compete with playback.
      */
     fun setSpotSource(
         forSourceKey: String,
@@ -384,12 +386,11 @@ internal class AudioSubtitleSyncController(
         val uri = runCatching { Uri.parse(url) }.getOrNull()
         val path = uri?.path.orEmpty().lowercase()
         val unavailable = when {
-            localEngine -> "not used for torrent streams (would slow playback)"
-            uri == null || (uri.scheme != "http" && uri.scheme != "https") -> "not available for this stream"
+            uri == null || (uri.scheme != "http" && uri.scheme != "https" && uri.scheme != "file") -> "not available for this stream"
             path.endsWith(".m3u8") || path.endsWith(".mpd") -> "not available for playlist streams"
             else -> null
         }
-        spotSource = if (unavailable == null) SpotSource(forSourceKey, uri!!, dataSourceFactory, extractorsFactory) else null
+        spotSource = if (unavailable == null) SpotSource(forSourceKey, uri!!, dataSourceFactory, extractorsFactory, localEngine) else null
     }
 
     /**
@@ -448,7 +449,7 @@ internal class AudioSubtitleSyncController(
             AudioSyncExtractorsFactory(source.extractorsFactory, SpotSink(spotDecoder))
         }
         // Metered networks get at most the low setting.
-        val high = samplingMode == AudioSamplingMode.HIGH && AsrModel.isUnmetered(appContext)
+        val high = samplingMode == AudioSamplingMode.HIGH && AsrModel.isUnmetered(appContext) && !source.localEngine
         val spotCount = if (high) SPOT_COUNT else LOW_SPOT_COUNT
         val maxConnections = when {
             !high -> 1

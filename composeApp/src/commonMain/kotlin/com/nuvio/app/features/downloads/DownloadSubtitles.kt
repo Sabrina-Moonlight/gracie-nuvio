@@ -27,7 +27,7 @@ internal object DownloadSubtitles {
         if (manifest.complete && saved.size == manifest.tracks.size) return@withContext
         var nextFileIndex = (saved.maxOfOrNull { it.fileName.substringBefore('.').toIntOrNull() ?: -1 } ?: -1) + 1
         val addonSubtitles = loadAddonSubtitles(item.subtitleRequests).map {
-            StreamSubtitle(url = it.url, language = it.language, name = it.display)
+            StreamSubtitle(url = it.url, language = it.language, name = it.display, isAddon = true)
         }
         val pending = (item.sourceSubtitles + addonSubtitles)
             .distinctBy { it.url }
@@ -64,7 +64,7 @@ internal object DownloadSubtitles {
                 val fileName = "${nextFileIndex++}.$extension"
                 try {
                     storage.write(fileName, body)
-                    saved += DownloadedSubtitle(subtitle.url, fileName, subtitle.language, subtitle.name)
+                    saved += DownloadedSubtitle(subtitle.url, fileName, subtitle.language, subtitle.name, subtitle.isAddon)
                     storage.write("manifest.json", json.encodeToString(SubtitleManifest(tracks = saved.toList())))
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -83,7 +83,7 @@ internal object DownloadSubtitles {
         val storage = DownloadSubtitleStorage(localVideoUri)
         return readManifest(storage).tracks.mapNotNull { track ->
             val uri = storage.localFileUri(track.fileName) ?: return@mapNotNull null
-            StreamSubtitle(url = uri, language = track.language, name = track.name)
+            StreamSubtitle(url = uri, language = track.language, name = track.name, isAddon = track.fromAddon)
         }
     }
 
@@ -105,6 +105,7 @@ private data class DownloadedSubtitle(
     val fileName: String,
     val language: String,
     val name: String? = null,
+    val fromAddon: Boolean = false,
 )
 
 internal expect class DownloadSubtitleStorage(localVideoUri: String) {

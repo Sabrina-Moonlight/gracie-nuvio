@@ -9,7 +9,8 @@ internal fun startupSubtitleConfigurations(
     subtitles: List<StreamSubtitle>,
 ): List<MediaItem.SubtitleConfiguration> =
     subtitles.mapNotNull { subtitle ->
-        if (!subtitle.url.isLocalSubtitleUri()) return@mapNotNull null
+        // Los de addon guardados en una descarga no se cargan como pista del video: salen en la lista de addons.
+        if (!subtitle.url.isLocalSubtitleUri() || subtitle.isAddon) return@mapNotNull null
         MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
             .setMimeType(PlayerSubtitleUtils.mimeTypeFromUrl(subtitle.url))
             .setLanguage(subtitle.language)

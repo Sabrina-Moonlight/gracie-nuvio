@@ -25,7 +25,8 @@ internal fun mergeStreamAndAddonSubtitles(
     addonSubtitles: List<AddonSubtitle>,
     streamSubtitles: List<StreamSubtitle>,
 ): List<AddonSubtitle> {
-    val remoteStreamSubtitles = streamSubtitles.filterNot { it.url.isLocalSubtitleUri() }
+    // Los locales de una descarga solo entran si vinieron de un addon (los del stream salen como integrados).
+    val remoteStreamSubtitles = streamSubtitles.filter { !it.url.isLocalSubtitleUri() || it.isAddon }
     if (remoteStreamSubtitles.isEmpty()) return addonSubtitles
     // Los addons van primero; los subtítulos que trae el stream quedan después.
     return (addonSubtitles + remoteStreamSubtitles.map { it.toAddonSubtitle() })

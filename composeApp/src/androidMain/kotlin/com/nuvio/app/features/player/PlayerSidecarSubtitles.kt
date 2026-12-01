@@ -68,6 +68,8 @@ internal class SidecarSubtitleController(
         activeSidecarGeneration.takeIf { activeSidecarSubtitleKey == url && it != 0L }
 
     fun canAttachAddonSubtitleViaSidecar(url: String, useLibass: Boolean): Boolean {
+        // El sidecar descarga por HTTP; un archivo local (descarga) lo abre el reproductor directamente.
+        if (url.isLocalSubtitleUri()) return false
         val mime = PlayerSubtitleUtils.mimeTypeFromUrl(url)
         if (mime == MimeTypes.TEXT_SSA && useLibass) {
             return false

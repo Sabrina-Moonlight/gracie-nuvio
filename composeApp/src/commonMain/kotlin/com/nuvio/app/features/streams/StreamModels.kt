@@ -10,7 +10,9 @@ data class StreamSubtitle(
     val url: String,
     val language: String,
     val name: String? = null,
-    val headers: Map<String, String>? = null
+    val headers: Map<String, String>? = null,
+    /** Subtítulo que vino de un addon (no del stream). Solo se usa en subtítulos guardados con una descarga. */
+    val isAddon: Boolean = false,
 )
 
 data class StreamItem(
