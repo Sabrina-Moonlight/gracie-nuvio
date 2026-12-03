@@ -78,6 +78,10 @@ internal object AutoSyncTimelineRetimer {
     private const val ACTIVITY_MAX_TIMELINE_MS = 8L * 60L * 60L * 1_000L
     private const val ACTIVITY_MIN_SCORE = 0.55
     private const val ACTIVITY_MIN_MARGIN = 0.02
+    // Very high similarity with dense dialogue leaves near-equal neighbouring peaks; the cue DP
+    // and coverage gates still decide, so a slightly lower margin is allowed at high score.
+    private const val ACTIVITY_HIGH_SCORE = 0.88
+    private const val ACTIVITY_HIGH_SCORE_MIN_MARGIN = 0.008
     private const val ACTIVITY_DISTINCT_TRANSFORM_MS = 3_000.0
     private const val ACTIVITY_MIN_SCALE = 0.94
     private const val ACTIVITY_MAX_SCALE = 1.06
@@ -440,8 +444,7 @@ internal object AutoSyncTimelineRetimer {
         val smallSample = target.size < SMALL_SAMPLE_CUE_LIMIT
         val requiredActivityScore =
             if (smallSample) SMALL_SAMPLE_ACTIVITY_MIN_SCORE else ACTIVITY_MIN_SCORE
-        val requiredActivityMargin =
-            if (smallSample) SMALL_SAMPLE_ACTIVITY_MIN_MARGIN else ACTIVITY_MIN_MARGIN
+        var requiredActivityMargin = requiredMarginFor(candidateActivityScore, smallSample)
         var effectiveAllowAmbiguousMargin =
             allowAmbiguousDelayOnlyMargin || (delayOnly?.stableSegmentMarginOverride == true)
         var activityMarginAccepted =
@@ -482,8 +485,9 @@ internal object AutoSyncTimelineRetimer {
                 val wideMargin = wideDelayOnly?.margin ?: wideAlignment.margin
                 val wideEffectiveAmbiguous =
                     allowAmbiguousDelayOnlyMargin || (wideDelayOnly?.stableSegmentMarginOverride == true)
+                val wideRequiredMargin = requiredMarginFor(wideScore, smallSample)
                 val wideMarginAccepted =
-                    wideMargin >= requiredActivityMargin ||
+                    wideMargin >= wideRequiredMargin ||
                         (wideDelayOnly != null && wideEffectiveAmbiguous)
                 val widePassesGate = wideScore >= requiredActivityScore && wideMarginAccepted
                 if (widePassesGate || wideScore > candidateActivityScore) {
@@ -495,6 +499,7 @@ internal object AutoSyncTimelineRetimer {
                     candidateActivityMargin = wideMargin
                     effectiveAllowAmbiguousMargin = wideEffectiveAmbiguous
                     activityMarginAccepted = wideMarginAccepted
+                    requiredActivityMargin = wideRequiredMargin
                 }
             }
         }
@@ -665,8 +670,7 @@ internal object AutoSyncTimelineRetimer {
         val smallSample = targetSize < SMALL_SAMPLE_CUE_LIMIT
         val requiredActivityScore =
             if (smallSample) SMALL_SAMPLE_ACTIVITY_MIN_SCORE else ACTIVITY_MIN_SCORE
-        val requiredActivityMargin =
-            if (smallSample) SMALL_SAMPLE_ACTIVITY_MIN_MARGIN else ACTIVITY_MIN_MARGIN
+        val requiredActivityMargin = requiredMarginFor(candidateActivityScore, smallSample)
         val requiredCoverageSegments =
             if (smallSample) SMALL_SAMPLE_REQUIRED_COVERAGE_SEGMENTS else 3
         val activityMarginAccepted =
@@ -2117,6 +2121,11 @@ internal object AutoSyncTimelineRetimer {
         if (refInWindow <= 0) return null
         return precision * 0.72 + (intersection.toDouble() / refInWindow.toDouble()) * 0.28
     }
+
+    private fun requiredMarginFor(score: Double, smallSample: Boolean): Double =
+        if (smallSample) SMALL_SAMPLE_ACTIVITY_MIN_MARGIN
+        else if (score >= ACTIVITY_HIGH_SCORE) ACTIVITY_HIGH_SCORE_MIN_MARGIN
+        else ACTIVITY_MIN_MARGIN
 
     private fun discoverActivityAlignment(
         reference: List<SubtitleSyncCue>,
