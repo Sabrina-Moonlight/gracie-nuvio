@@ -18,6 +18,7 @@ import androidx.media3.ui.SubtitleView
 import com.nuvio.app.R
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
+import com.nuvio.app.features.autosync.AutomaticSubtitleSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,8 +69,6 @@ internal class SidecarSubtitleController(
         activeSidecarGeneration.takeIf { activeSidecarSubtitleKey == url && it != 0L }
 
     fun canAttachAddonSubtitleViaSidecar(url: String, useLibass: Boolean): Boolean {
-        // El sidecar descarga por HTTP; un archivo local (descarga) lo abre el reproductor directamente.
-        if (url.isLocalSubtitleUri()) return false
         val mime = PlayerSubtitleUtils.mimeTypeFromUrl(url)
         if (mime == MimeTypes.TEXT_SSA && useLibass) {
             return false
@@ -134,7 +133,12 @@ internal class SidecarSubtitleController(
         sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
             try {
                 val rawBody = rawBodyLoader?.invoke() ?: withContext(Dispatchers.IO) {
-                    httpGetTextWithHeaders(url = url, headers = headers)
+                    // Subtitulo guardado en una descarga: se lee del archivo, no por HTTP.
+                    if (url.isLocalSubtitleUri()) {
+                        AutomaticSubtitleSync.downloadSubtitleBody(url = url, headers = headers)
+                    } else {
+                        httpGetTextWithHeaders(url = url, headers = headers)
+                    }
                 }
                 if (!isCurrent()) return@launch
 

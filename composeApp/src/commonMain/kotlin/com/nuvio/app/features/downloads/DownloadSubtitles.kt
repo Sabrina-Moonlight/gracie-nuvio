@@ -83,7 +83,8 @@ internal object DownloadSubtitles {
         val storage = DownloadSubtitleStorage(localVideoUri)
         return readManifest(storage).tracks.mapNotNull { track ->
             val uri = storage.localFileUri(track.fileName) ?: return@mapNotNull null
-            StreamSubtitle(url = uri, language = track.language, name = track.name, isAddon = track.fromAddon)
+            // Todos entran al autosync como los de un stream (tambien los de descargas viejas).
+            StreamSubtitle(url = uri, language = track.language, name = track.name, isAddon = true)
         }
     }
 
