@@ -463,6 +463,19 @@ internal object AutomaticSubtitleSync {
             }
 
             val indexedTimeline = indexedTimelineDeferred.await()
+            AutoSyncDebugLog.info {
+                if (indexedTimeline == null) {
+                    "EMBEDDED_INDEX result=null (no index; falling back to live Media3 cues)"
+                } else {
+                    "EMBEDDED_INDEX result tracks=${indexedTimeline.tracks.size} " +
+                        "source=${indexedTimeline.source} " +
+                        "noSubtitleTracks=${indexedTimeline.noSubtitleTracks} " +
+                        "skipLiveWait=${indexedTimeline.skipLiveFallbackWait} " +
+                        "bytes=${indexedTimeline.bytesDownloaded} " +
+                        "ranges=${indexedTimeline.rangeRequests} " +
+                        "loadMs=${indexedTimeline.loadMs}"
+                }
+            }
             var selectedResolved = selectedSubtitleDeferred.isCompleted
             var selected =
                 if (selectedResolved) {
@@ -2133,7 +2146,7 @@ internal object AutomaticSubtitleSync {
     ): ReferenceSelection {
         val targetSpan = referenceSpanMs(target).coerceAtLeast(1L)
         val started = autoSyncElapsedRealtimeMs()
-        var lastSignature = ""
+        var lastSignature: String? = null
         var forcedFallback: List<ReferenceProfile> = emptyList()
         var lowDensityFallback: List<ReferenceProfile> = emptyList()
 

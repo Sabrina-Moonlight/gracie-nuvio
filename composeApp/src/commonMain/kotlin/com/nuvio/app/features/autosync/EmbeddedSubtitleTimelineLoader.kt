@@ -149,7 +149,12 @@ internal object EmbeddedSubtitleTimelineLoader {
             if (cached != null) {
                 if (cached.timeline != null) return cached.timeline
                 val ageMs = (nowNs - cached.createdAtNs).coerceAtLeast(0L) / 1_000_000L
-                if (ageMs < NEGATIVE_CACHE_TTL_MS) return null
+                if (ageMs < NEGATIVE_CACHE_TTL_MS) {
+                    AutoSyncDebugLog.info {
+                        "EMBEDDED_INDEX negative cache hit (${ageMs}ms old); skipping index"
+                    }
+                    return null
+                }
                 cache.remove(cacheKey)
             }
             inFlight.getOrPut(cacheKey) { ownedLoad }
@@ -208,7 +213,10 @@ internal object EmbeddedSubtitleTimelineLoader {
         } catch (cancel: CancellationException) {
             // External cancellation must remain observable and must never publish cache state.
             throw cancel
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            AutoSyncDebugLog.warn {
+                "EMBEDDED_INDEX failed: ${error::class.simpleName}: ${error.message}"
+            }
             synchronized(cacheLock) {
                 cache[cacheKey] = CachedLoadResult(
                     timeline = null,
@@ -236,7 +244,13 @@ internal object EmbeddedSubtitleTimelineLoader {
             length = INITIAL_PROBE_BYTES,
             requirePartialContent = false,
             stats = stats,
-        ) ?: return null
+        ) ?: run {
+            AutoSyncDebugLog.warn {
+                "EMBEDDED_INDEX first range request returned nothing " +
+                    "(status not 2xx, no Range support, or request failed)"
+            }
+            return null
+        }
 
         val segment = findSegment(initial.bytes)
         if (segment == null) {

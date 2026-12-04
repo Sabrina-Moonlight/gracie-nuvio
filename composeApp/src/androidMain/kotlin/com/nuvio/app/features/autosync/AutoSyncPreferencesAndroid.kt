@@ -5,6 +5,7 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.features.autosync.bubble.AutoSyncBubbleToastsAndroid
 import com.nuvio.app.features.player.PlaybackBufferAndroid
 import com.nuvio.app.features.audiosync.AudioSyncFallback
+import com.nuvio.app.features.player.AudioSyncSettings as PlayerAudioSyncSettings
 
 internal object AutoSyncPreferencesAndroid {
     private const val preferencesName = "nuvio_autosync_settings"
@@ -14,10 +15,30 @@ internal object AutoSyncPreferencesAndroid {
     private const val debugLogsEnabledKey = "auto_sync_debug_logs_enabled"
     private const val syncToleranceMsKey = "auto_sync_tolerance_ms"
 
+    // The Nuvio Reshape / AutoSync rows ("Sample across the film on mobile data", "Show
+    // AudioSync statistics") use player.AudioSyncSettings, whose persistence was never
+    // installed, so they reset on every launch. Its own file keeps its keys apart from the
+    // audiosync.AudioSyncSettings keys in "nuvio_audio_sync_settings".
+    private const val playerAudioSyncPreferencesName = "nuvio_audio_sync_player_settings"
+
     fun initialize(context: Context) {
         AudioSyncFallback.initialize(context)
         PlaybackBufferAndroid.initialize(context)
         AutoSyncBubbleToastsAndroid.initialize(context)
+        val playerAudioSyncPreferences =
+            context.getSharedPreferences(playerAudioSyncPreferencesName, Context.MODE_PRIVATE)
+        PlayerAudioSyncSettings.installPersistence(
+            load = { key ->
+                if (playerAudioSyncPreferences.contains(key)) {
+                    playerAudioSyncPreferences.getBoolean(key, false)
+                } else {
+                    null
+                }
+            },
+            save = { key, value ->
+                playerAudioSyncPreferences.edit().putBoolean(key, value).apply()
+            },
+        )
         val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         AutoSyncPreferencesRepository.installPersistence(
             load = {
