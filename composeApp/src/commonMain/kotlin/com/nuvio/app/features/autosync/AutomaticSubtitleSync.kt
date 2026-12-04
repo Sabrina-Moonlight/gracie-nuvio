@@ -82,7 +82,8 @@ internal object AutomaticSubtitleSync {
     private const val MIN_LIVE_REFERENCE_CUES = 20
     private const val MIN_LIVE_REFERENCE_SPAN_RATIO = 0.80
 
-    private const val HTTP_429_RETRY_DELAY_MS = 900L
+    private val HTTP_429_RETRY_DELAYS_MS = longArrayOf(1_500L, 3_000L, 6_000L)
+    private const val HTTP_429_MAX_RETRY_AFTER_MS = 8_000L
     private const val SUBTITLE_DOWNLOAD_TIMEOUT_MS = 15_000L
     private const val MAX_SUBTITLE_RESPONSE_BYTES = 4 * 1024 * 1024
     private const val MAX_PARSED_SUBTITLE_CACHE_ENTRIES = 8
@@ -2063,15 +2064,40 @@ internal object AutomaticSubtitleSync {
         headers: Map<String, String>,
         languageHint: String? = null,
     ): String {
-        val first = requestSubtitle(url, headers, languageHint)
-        if (first.status == 429) {
+        var response = requestSubtitle(url, headers, languageHint)
+        var attempt = 0
+        while (response.status == 429 && attempt < HTTP_429_RETRY_DELAYS_MS.size) {
+            val retryAfterMs = retryAfterDelayMs(response.headers)
+            val waitMs = (retryAfterMs ?: HTTP_429_RETRY_DELAYS_MS[attempt])
+                .coerceAtLeast(HTTP_429_RETRY_DELAYS_MS[attempt])
+                .coerceAtMost(HTTP_429_MAX_RETRY_AFTER_MS)
+            attempt += 1
             AutoSyncDebugLog.warn {
-                "selected subtitle HTTP 429; retrying once after ${HTTP_429_RETRY_DELAY_MS}ms"
+                "selected subtitle HTTP 429; retry $attempt/${HTTP_429_RETRY_DELAYS_MS.size} " +
+                    "after ${waitMs}ms" +
+                    (retryAfterMs?.let { " (Retry-After=${it}ms)" } ?: "")
             }
-            delay(HTTP_429_RETRY_DELAY_MS)
-            return validatedSubtitleBody(requestSubtitle(url, headers, languageHint))
+            delay(waitMs)
+            response = requestSubtitle(url, headers, languageHint)
         }
-        return validatedSubtitleBody(first)
+        if (response.status !in 200..299) {
+            AutoSyncDebugLog.warn {
+                "selected subtitle download failed: HTTP ${response.status} " +
+                    "after $attempt retr${if (attempt == 1) "y" else "ies"}"
+            }
+        }
+        return validatedSubtitleBody(response)
+    }
+
+    private fun retryAfterDelayMs(headers: Map<String, String>): Long? {
+        val raw = headers.entries
+            .firstOrNull { (key, _) -> key.equals("Retry-After", ignoreCase = true) }
+            ?.value
+            ?.trim()
+            ?: return null
+        val seconds = raw.toDoubleOrNull() ?: return null
+        if (seconds < 0.0) return null
+        return (seconds * 1000.0).toLong()
     }
 
     private suspend fun requestSubtitle(
