@@ -170,10 +170,17 @@ object DownloadsRepository {
             else -> null
         } ?: return DownloadEnqueueResult.MissingUrl
 
+<<<<<<< GRACIE
         if (httpUrl == null && !canUseP2p) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
         if (httpUrl != null && !httpUrl.isSupportedHttpDownloadUrl()) {
+||||||| NUVIO-1.1.0-beta.4
+        if (!sourceUrl.isSupportedDownloadUrl()) {
+=======
+        // A ClearKey file would be stored encrypted, with no keys to play it back.
+        if (!sourceUrl.isSupportedDownloadUrl() || stream.behaviorHints.clearKeys != null) {
+>>>>>>> NUVIO-1.1.0-beta.5
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
