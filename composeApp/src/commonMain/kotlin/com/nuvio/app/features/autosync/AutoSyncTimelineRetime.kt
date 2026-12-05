@@ -143,9 +143,13 @@ internal object AutoSyncTimelineRetimer {
     private const val ONSET_REFINE_FINE_OFFSET_RADIUS_MS = 100.0
     private const val ONSET_REFINE_FINE_SCALE_STEP = 0.00002
     private const val ONSET_REFINE_FINE_SCALE_RADIUS_STEPS = 5
-    private const val ONSET_REFINE_MIN_HIT_RATIO = 0.30
+    private const val ONSET_REFINE_MIN_HIT_RATIO = 0.28
     private const val ONSET_REFINE_MIN_GAIN = 0.03
     private const val ONSET_REFINE_STRONG_HIT_RATIO = 0.45
+    // With a high activity score, cue starts that agree at least ONSET_REFINE_MIN_HIT_RATIO
+    // (about twice the chance level) also settle a small activity margin, as long as the margin
+    // is not practically zero. The cue DP and coverage gates still decide afterwards.
+    private const val ONSET_REFINE_HIGH_SCORE_MIN_MARGIN = 0.003
     private const val AFFINE_REFINE_MIN_GROUPS = 30
     private const val AFFINE_REFINE_TRIGGER_RESIDUAL_MS = 250.0
     private const val AFFINE_REFINE_MIN_SCALE_DELTA = 0.00015
@@ -542,7 +546,12 @@ internal object AutoSyncTimelineRetimer {
             if (onset != null) {
                 candidateScale = onset.scale
                 candidateInterceptMs = onset.interceptMs
-                if (onset.hitRatio >= ONSET_REFINE_STRONG_HIT_RATIO && !activityMarginAccepted) {
+                val strongOnsetAgreement = onset.hitRatio >= ONSET_REFINE_STRONG_HIT_RATIO
+                val highScoreOnsetAgreement =
+                    candidateActivityScore >= ACTIVITY_HIGH_SCORE &&
+                        onset.hitRatio >= ONSET_REFINE_MIN_HIT_RATIO &&
+                        candidateActivityMargin >= ONSET_REFINE_HIGH_SCORE_MIN_MARGIN
+                if ((strongOnsetAgreement || highScoreOnsetAgreement) && !activityMarginAccepted) {
                     AutoSyncDebugLog.info { "onsetRefine: strong hit rescues small activityMargin" }
                     // Strong, unambiguous onset agreement resolves the ambiguity that made the
                     // activity margin small.

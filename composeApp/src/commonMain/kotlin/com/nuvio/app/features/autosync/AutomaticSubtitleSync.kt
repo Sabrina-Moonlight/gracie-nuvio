@@ -2096,7 +2096,14 @@ internal object AutomaticSubtitleSync {
         if (response.status !in 200..299) {
             AutoSyncDebugLog.warn {
                 "selected subtitle download failed: HTTP ${response.status} " +
-                    "after $attempt retr${if (attempt == 1) "y" else "ies"}"
+                    "after $attempt retr${if (attempt == 1) "y" else "ies"} " +
+                    "host=${response.url.substringAfter("://").substringBefore('/')} " +
+                    "www-authenticate=${
+                        response.headers.entries
+                            .firstOrNull { (key, _) -> key.equals("www-authenticate", ignoreCase = true) }
+                            ?.value ?: "-"
+                    } " +
+                    "body=${response.body.take(120).replace('\n', ' ')}"
             }
         }
         return validatedSubtitleBody(response)

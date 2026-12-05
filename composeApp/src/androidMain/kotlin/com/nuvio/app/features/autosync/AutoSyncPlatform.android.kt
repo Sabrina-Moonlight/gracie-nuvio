@@ -19,6 +19,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -38,6 +39,33 @@ private val containerIndexHttpClient: OkHttpClient by lazy {
         .build()
 }
 
+private object SubtitleDefaultUserAgentTag
+
+private val SUBTITLE_USER_AGENT_RETRY_CODES = setOf(401, 403, 428)
+
+/**
+ * Si el servidor rechaza el identificador de navegador que AutoSync puso por su cuenta,
+ * reintenta una sola vez con el identificador alternativo del reproductor. Si quien llamó
+ * ya trajo su propio User-Agent, no se toca.
+ */
+private val subtitleUserAgentRetryInterceptor = Interceptor { chain ->
+    val request = chain.request()
+    val response = chain.proceed(request)
+    if (
+        response.code !in SUBTITLE_USER_AGENT_RETRY_CODES ||
+        request.tag(SubtitleDefaultUserAgentTag::class.java) == null
+    ) {
+        response
+    } else {
+        response.close()
+        chain.proceed(
+            request.newBuilder()
+                .header("User-Agent", PlayerPlaybackNetworking.FALLBACK_USER_AGENT)
+                .build(),
+        )
+    }
+}
+
 internal actual suspend fun <T> autoSyncHttpGet(
     url: String,
     headers: Map<String, String>,
@@ -51,10 +79,19 @@ internal actual suspend fun <T> autoSyncHttpGet(
     }
     val requestBuilder = Request.Builder().url(url).get()
     headers.forEach { (name, value) -> requestBuilder.header(name, value) }
+    // Subtítulos: mismo identificador de navegador que usa el reproductor. Algunos servidores
+    // (p. ej. OpenSubtitles) responden 401 al identificador "Nuvio/versión" del cliente de addons.
+    if (kind == AutoSyncHttpClientKind.SUBTITLE && headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+        requestBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
+        requestBuilder.tag(SubtitleDefaultUserAgentTag::class.java, SubtitleDefaultUserAgentTag)
+    }
 
     val client = when (kind) {
         AutoSyncHttpClientKind.CONTAINER_INDEX -> containerIndexHttpClient
-        AutoSyncHttpClientKind.SUBTITLE -> AddonHttpClientProvider.get()
+        // newBuilder() comparte conexiones y caché con el cliente de addons; solo añade el reintento.
+        AutoSyncHttpClientKind.SUBTITLE -> AddonHttpClientProvider.get().newBuilder()
+            .addInterceptor(subtitleUserAgentRetryInterceptor)
+            .build()
     }
     val call = client.newCall(requestBuilder.build())
     if (timeoutMs != null) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
