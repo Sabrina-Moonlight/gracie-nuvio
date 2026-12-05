@@ -1,6 +1,7 @@
 package com.nuvio.app
 
 import com.nuvio.app.features.settings.PreloadAppBrandWordmark
+import com.nuvio.app.features.settings.ThemeSettingsRepository
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
@@ -166,6 +167,7 @@ internal fun AppGate(
 
     fun startProfileSelection(profileIndex: Int) {
         pendingProfileIndex = profileIndex
+        ThemeSettingsRepository.applyProfileTheme(profileIndex)
         profilePreload = scope.launch { ProfileRepository.preload(profileIndex) }
     }
 
@@ -261,6 +263,7 @@ internal fun AppGate(
             val profile = ProfileRepository.state.value.profiles
                 .firstOrNull { it.profileIndex == profileIndex }
             if (profile == null) {
+                ThemeSettingsRepository.onProfileChanged()
                 profileSelectionLoading = false
                 return@launch
             }

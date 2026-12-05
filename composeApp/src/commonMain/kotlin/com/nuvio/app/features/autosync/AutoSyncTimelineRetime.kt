@@ -529,15 +529,31 @@ internal object AutoSyncTimelineRetimer {
                 interceptMs = candidateInterceptMs,
                 cancellationCheck = cancellationCheck,
             )
+            AutoSyncDebugLog.info {
+                if (onset == null) {
+                    "onsetRefine: not run (too few cues) seed scale=${fmt(candidateScale)} intercept=${candidateInterceptMs.roundToLong()}ms"
+                } else {
+                    "onsetRefine: seed scale=${fmt(candidateScale)} intercept=${candidateInterceptMs.roundToLong()}ms -> " +
+                        "scale=${fmt(onset.scale)} intercept=${onset.interceptMs.roundToLong()}ms " +
+                        "hit=${round3(onset.hitRatio)} activityMargin=${round3(candidateActivityMargin)} " +
+                        "marginAccepted=$activityMarginAccepted"
+                }
+            }
             if (onset != null) {
                 candidateScale = onset.scale
                 candidateInterceptMs = onset.interceptMs
                 if (onset.hitRatio >= ONSET_REFINE_STRONG_HIT_RATIO && !activityMarginAccepted) {
+                    AutoSyncDebugLog.info { "onsetRefine: strong hit rescues small activityMargin" }
                     // Strong, unambiguous onset agreement resolves the ambiguity that made the
                     // activity margin small.
                     candidateActivityMargin = max(candidateActivityMargin, requiredActivityMargin)
                     activityMarginAccepted = true
                 }
+            }
+        } else {
+            AutoSyncDebugLog.info {
+                "onsetRefine: skipped delayOnly=${delayOnly != null} activityScore=${round3(candidateActivityScore)} " +
+                    "required=$requiredActivityScore"
             }
         }
 

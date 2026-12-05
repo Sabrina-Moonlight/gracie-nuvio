@@ -173,6 +173,10 @@ object DownloadsRepository {
         if (httpUrl == null && !canUseP2p) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
+        // A ClearKey file would be stored encrypted, with no keys to play it back.
+        if (stream.behaviorHints.clearKeys != null) {
+            return DownloadEnqueueResult.UnsupportedFormat
+        }
         if (httpUrl != null && !httpUrl.isSupportedHttpDownloadUrl()) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
