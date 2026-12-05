@@ -366,6 +366,24 @@ object DownloadsRepository {
         persist()
     }
 
+    fun cancelDownloads(downloadIds: Collection<String>) {
+        ensureLoaded()
+        val ids = downloadIds.toSet()
+        val targets = _uiState.value.items.filter { it.id in ids }
+        if (targets.isEmpty()) return
+
+        targets.forEach { item ->
+            activeHandles.remove(item.id)?.cancel()
+            pendingStarts.remove(item.id)
+            DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
+            DownloadsPlatformDownloader.removePartialFile(item.fileName)
+        }
+
+        publish(_uiState.value.items.filterNot { it.id in ids })
+        persist()
+        startPendingDownloads()
+    }
+
     private fun loadFromDisk() {
         _hasUnseenCompleted.value = false
         hasLoaded = true

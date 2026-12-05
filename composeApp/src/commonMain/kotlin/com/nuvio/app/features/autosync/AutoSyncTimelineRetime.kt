@@ -132,6 +132,20 @@ internal object AutoSyncTimelineRetimer {
     private const val REF_COVERAGE_SEGMENT_MAX_AVERAGE_COST = 1.15
 
     // Single-pass post-DP affine refinement when coarse scale discovery left notable residual.
+    private const val ONSET_REFINE_MAX_SAMPLES = 400
+    private const val ONSET_REFINE_TOLERANCE_MS = 300.0
+    private const val ONSET_REFINE_HIT_MS = 250.0
+    private const val ONSET_REFINE_SCALE_STEP = 0.0001
+    private const val ONSET_REFINE_SCALE_RADIUS_STEPS = 15
+    private const val ONSET_REFINE_OFFSET_STEP_MS = 100.0
+    private const val ONSET_REFINE_OFFSET_RADIUS_MS = 10_000.0
+    private const val ONSET_REFINE_FINE_OFFSET_STEP_MS = 20.0
+    private const val ONSET_REFINE_FINE_OFFSET_RADIUS_MS = 100.0
+    private const val ONSET_REFINE_FINE_SCALE_STEP = 0.00002
+    private const val ONSET_REFINE_FINE_SCALE_RADIUS_STEPS = 5
+    private const val ONSET_REFINE_MIN_HIT_RATIO = 0.30
+    private const val ONSET_REFINE_MIN_GAIN = 0.03
+    private const val ONSET_REFINE_STRONG_HIT_RATIO = 0.45
     private const val AFFINE_REFINE_MIN_GROUPS = 30
     private const val AFFINE_REFINE_TRIGGER_RESIDUAL_MS = 250.0
     private const val AFFINE_REFINE_MIN_SCALE_DELTA = 0.00015
@@ -500,6 +514,29 @@ internal object AutoSyncTimelineRetimer {
                     effectiveAllowAmbiguousMargin = wideEffectiveAmbiguous
                     activityMarginAccepted = wideMarginAccepted
                     requiredActivityMargin = wideRequiredMargin
+                }
+            }
+        }
+
+        // The speech-activity correlation can land a few seconds (about one cue) away from the
+        // true transform, or look ambiguous when scale and offset trade off. Cue start times are
+        // much sharper evidence, so re-fit scale and offset on them before the DP.
+        if (delayOnly == null && candidateActivityScore >= requiredActivityScore) {
+            val onset = refineTransformByCueStarts(
+                reference = reference,
+                target = target,
+                scale = candidateScale,
+                interceptMs = candidateInterceptMs,
+                cancellationCheck = cancellationCheck,
+            )
+            if (onset != null) {
+                candidateScale = onset.scale
+                candidateInterceptMs = onset.interceptMs
+                if (onset.hitRatio >= ONSET_REFINE_STRONG_HIT_RATIO && !activityMarginAccepted) {
+                    // Strong, unambiguous onset agreement resolves the ambiguity that made the
+                    // activity margin small.
+                    candidateActivityMargin = max(candidateActivityMargin, requiredActivityMargin)
+                    activityMarginAccepted = true
                 }
             }
         }
@@ -1667,6 +1704,117 @@ internal object AutoSyncTimelineRetimer {
             alignmentInterceptMs = offsetMs,
             medianGroupResidualMs = refinedResidual,
         )
+    }
+
+    private class OnsetRefinement(val scale: Double, val interceptMs: Double, val hitRatio: Double)
+
+    /**
+     * Searches a small grid of scale and offset around the activity seed and keeps the one where
+     * the most target cue starts fall on a reference cue start. Returns null when it cannot beat
+     * the seed clearly, so a good seed is never made worse.
+     */
+    private fun refineTransformByCueStarts(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        scale: Double,
+        interceptMs: Double,
+        cancellationCheck: (() -> Unit)? = null,
+    ): OnsetRefinement? {
+        if (reference.size < 20 || target.size < 20) return null
+        val refStarts = LongArray(reference.size) { reference[it].startTimeMs }
+        val step = max(1, target.size / ONSET_REFINE_MAX_SAMPLES)
+        val sample = ArrayList<Double>()
+        var i = 0
+        while (i < target.size) {
+            sample.add(target[i].startTimeMs.toDouble())
+            i += step
+        }
+        val n = sample.size
+        if (n < 20) return null
+        val tol = ONSET_REFINE_TOLERANCE_MS
+
+        fun nearest(position: Double): Double {
+            val p = position.roundToLong()
+            var low = 0
+            var high = refStarts.size
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (refStarts[mid] < p) low = mid + 1 else high = mid
+            }
+            var best = Double.MAX_VALUE
+            if (low < refStarts.size) best = abs(refStarts[low] - position)
+            if (low > 0) best = min(best, abs(refStarts[low - 1] - position))
+            return best
+        }
+
+        fun scoreOf(s: Double, b: Double): Double {
+            var total = 0.0
+            for (k in 0 until n) {
+                val d = nearest(sample[k] * s + b)
+                if (d < tol) total += 1.0 - d / tol
+            }
+            return total
+        }
+
+        fun hitsOf(s: Double, b: Double): Double {
+            var hits = 0
+            for (k in 0 until n) {
+                if (nearest(sample[k] * s + b) <= ONSET_REFINE_HIT_MS) hits++
+            }
+            return hits.toDouble() / n.toDouble()
+        }
+
+        val baseScore = scoreOf(scale, interceptMs)
+        var bestScore = baseScore
+        var bestScale = scale
+        var bestIntercept = interceptMs
+        var bestPenalty = 0.0
+
+        fun consider(s: Double, b: Double, penalty: Double) {
+            val score = scoreOf(s, b)
+            if (score > bestScore + 1e-9 || (abs(score - bestScore) <= 1e-9 && penalty < bestPenalty)) {
+                bestScore = score
+                bestScale = s
+                bestIntercept = b
+                bestPenalty = penalty
+            }
+        }
+
+        // Stage 1: wide, coarse grid around the activity seed.
+        val scaleSteps = ONSET_REFINE_SCALE_RADIUS_STEPS
+        val offsetSteps = (ONSET_REFINE_OFFSET_RADIUS_MS / ONSET_REFINE_OFFSET_STEP_MS).toInt()
+        for (si in -scaleSteps..scaleSteps) {
+            cancellationCheck?.invoke()
+            val s = scale + si * ONSET_REFINE_SCALE_STEP
+            for (oi in -offsetSteps..offsetSteps) {
+                consider(s, interceptMs + oi * ONSET_REFINE_OFFSET_STEP_MS, abs(si) * 0.5 + abs(oi) * 0.01)
+            }
+        }
+        if (bestScore < baseScore + ONSET_REFINE_MIN_GAIN * n) {
+            // No clear gain: keep the seed, but still report how well it matches.
+            return OnsetRefinement(scale, interceptMs, hitsOf(scale, interceptMs))
+        }
+
+        // Stage 2: fine grid around the stage-1 winner.
+        val centerScale = bestScale
+        val centerIntercept = bestIntercept
+        val fineScaleSteps = ONSET_REFINE_FINE_SCALE_RADIUS_STEPS
+        val fineOffsetSteps =
+            (ONSET_REFINE_FINE_OFFSET_RADIUS_MS / ONSET_REFINE_FINE_OFFSET_STEP_MS).toInt()
+        for (si in -fineScaleSteps..fineScaleSteps) {
+            cancellationCheck?.invoke()
+            val s = centerScale + si * ONSET_REFINE_FINE_SCALE_STEP
+            for (oi in -fineOffsetSteps..fineOffsetSteps) {
+                consider(s, centerIntercept + oi * ONSET_REFINE_FINE_OFFSET_STEP_MS, abs(si) * 0.5 + abs(oi) * 0.01)
+            }
+        }
+
+        val bestHits = hitsOf(bestScale, bestIntercept)
+        if (bestHits < ONSET_REFINE_MIN_HIT_RATIO) {
+            // The winner is still weak evidence; do not move a seed on noise.
+            return OnsetRefinement(scale, interceptMs, hitsOf(scale, interceptMs))
+        }
+        return OnsetRefinement(bestScale, bestIntercept, bestHits)
     }
 
     private fun medianOf(values: DoubleArray, count: Int = values.size): Double {

@@ -99,6 +99,7 @@ fun DownloadsScreen(
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDeleteAll by rememberSaveable { mutableStateOf(false) }
+    var showDeleteShow by rememberSaveable { mutableStateOf(false) }
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
         { item: DownloadItem -> item.watchStatus(watchProgressState) }
@@ -136,6 +137,15 @@ fun DownloadsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = stringResource(Res.string.downloads_delete_all),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if (selectedShowId != null && selectedShowTitle != null) {
+                        IconButton(onClick = { showDeleteShow = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = stringResource(Res.string.action_delete),
                                 tint = Color.White,
                             )
                         }
@@ -202,6 +212,32 @@ fun DownloadsScreen(
                 deleteItemId = null
             },
             onDismiss = { deleteItemId = null },
+        )
+    }
+
+    val deleteShowId = selectedShowId
+    if (showDeleteShow && deleteShowId != null) {
+        val showItems = uiState.items.filter { it.isEpisode && it.parentMetaId == deleteShowId }
+        val showBytes = showItems.sumOf { it.sizeOnDiskBytes }
+        NuvioStatusModal(
+            title = stringResource(Res.string.downloads_delete_title, selectedShowTitle.orEmpty()),
+            message = if (showBytes > 0L) {
+                stringResource(Res.string.downloads_delete_message, formatBytes(showBytes))
+            } else {
+                stringResource(Res.string.action_delete_confirm_message)
+            },
+            isVisible = true,
+            destructive = true,
+            confirmText = stringResource(Res.string.action_delete),
+            dismissText = stringResource(Res.string.action_cancel),
+            onConfirm = {
+                DownloadsRepository.cancelDownloads(showItems.map { it.id })
+                actionsItemId = null
+                deleteItemId = null
+                showDeleteShow = false
+                onBackFromShow?.invoke() ?: run { selectedShowId = null }
+            },
+            onDismiss = { showDeleteShow = false },
         )
     }
 
