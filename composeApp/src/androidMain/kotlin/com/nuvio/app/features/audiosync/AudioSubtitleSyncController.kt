@@ -307,6 +307,17 @@ internal class AudioSubtitleSyncController(
     /** The mapping currently applied to the session's subtitle (subtitle time -> media time), if any. */
     fun currentModel(): SubtitleSyncModel? = model.takeIf { enabled && session != null }
 
+    /**
+     * True while the audio only checks a timing that AutoSync already applied: nothing is remembered
+     * or restored. (Trying other subtitles and bridging them is off in every mode, see
+     * [COMPARE_OTHER_SUBTITLES].)
+     */
+    @Volatile
+    var verifyMode: Boolean = false
+
+    /** The confirmed mapping only (never an early estimate). */
+    fun confirmedModel(): SubtitleSyncModel? = model.takeIf { enabled && session != null && !estimated }
+
     /** True when [currentModel] is confirmed rather than an early provisional estimate. */
     val isModelConfirmed: Boolean get() = enabled && session != null && model != null && !estimated
 
@@ -626,7 +637,7 @@ internal class AudioSubtitleSyncController(
         val request = sessionRequest.incrementAndGet()
         session = null
         stopPool()
-        val handedOver = handover?.takeIf { it.key == key }
+        val handedOver = handover?.takeIf { it.key == key && !verifyMode }
         handover = null
         model = null
         lockedAtElapsedMs = 0L
@@ -741,7 +752,7 @@ internal class AudioSubtitleSyncController(
      * audio, so a file that fits can replace one that never will.
      */
     private fun startPool(current: Session) {
-        if (!enabled || released || session !== current || current.key in switchedAway) return
+        if (!COMPARE_OTHER_SUBTITLES || verifyMode || !enabled || released || session !== current || current.key in switchedAway) return
         val language = SubtitleCandidatePool.languageKey(candidates.firstOrNull { it.url == current.key }?.language)
             ?: return
         val alternatives = candidates
@@ -957,6 +968,12 @@ internal class AudioSubtitleSyncController(
             return
         }
         engine.startSession(current.track, emptyList())
+        if (verifyMode || !COMPARE_OTHER_SUBTITLES) {
+            // Only the audio's own timing judges the result: no other subtitle is compared.
+            noUsableReference = true
+            updateListening()
+            return
+        }
         val references = englishCandidates().take(MAX_REFERENCES)
         if (references.isEmpty()) {
             if (fallbackState == FallbackState.Loading) {
@@ -1118,6 +1135,7 @@ internal class AudioSubtitleSyncController(
      * Stream URLs often change between sessions, so only the most recently used are kept.
      */
     private fun remember(subtitleKey: String, synced: SubtitleSyncModel) {
+        if (verifyMode) return
         val segments = synced.segments.joinToString("|") { "${it.fromMediaMs},${it.scale},${it.shiftMs}" }
         runCatching { store(rememberKey(subtitleKey), segments) }
     }
@@ -1149,6 +1167,7 @@ internal class AudioSubtitleSyncController(
 
     /** Applies the mapping found the last time this subtitle played on this stream. */
     private fun applyRemembered(current: Session): Boolean {
+        if (verifyMode) return false
         val stored = runCatching { preferences.getString(rememberKey(current.key), null) }.getOrNull() ?: return false
         val restored = parseRemembered(stored) ?: return false
         // Used again: keep it among the most recent.
@@ -1364,6 +1383,13 @@ internal class AudioSubtitleSyncController(
         private const val REFERENCE_WAIT_MS = 30_000L
         private const val MAX_FALLBACK_REFERENCES = 6
         private const val MAX_ALTERNATIVES = 12
+
+        /**
+         * The audio decides. Other subtitles are not tried against it (no switching to a file that
+         * "fits better") and not bridged to the chosen one as speech references; they only help
+         * plan where to listen. Turn on to bring the old comparison back.
+         */
+        private const val COMPARE_OTHER_SUBTITLES = false
         private const val DOWNLOAD_RETRIES = 3
         private const val DOWNLOAD_RETRY_DELAY_MS = 1_500L
 

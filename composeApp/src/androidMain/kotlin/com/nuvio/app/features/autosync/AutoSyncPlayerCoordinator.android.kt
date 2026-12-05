@@ -12,11 +12,13 @@ import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
 import com.nuvio.app.features.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.LibassSubtitleHandle
 import com.nuvio.app.features.reshaped.livetv.LiveTvPlaybackRegistry
 import androidx.media3.datasource.DataSource
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.autosync_toast_analyzing
 import nuvio.composeapp.generated.resources.autosync_toast_failed
+import nuvio.composeapp.generated.resources.autosync_toast_checking_audio
 import nuvio.composeapp.generated.resources.autosync_toast_failed_audio_fallback
 import nuvio.composeapp.generated.resources.autosync_toast_failed_no_reference
 import nuvio.composeapp.generated.resources.autosync_toast_failed_unsupported
@@ -405,8 +407,8 @@ internal class AutoSyncPlayerCoordinator(
                 )
             }
 
-            audioFallback?.disarm()
             if (!applied) {
+                audioFallback?.disarm()
                 restoreOriginalSubtitleIfSidecarFailed()
                 if (AutoSyncDebugLog.ENABLED) {
                     AutoSyncDebugLog.finishAndCopy(
@@ -428,10 +430,15 @@ internal class AutoSyncPlayerCoordinator(
             }
             onSubtitleDelayChanged(0)
             appliedListener?.invoke(chosenUrl, 0)
-            AutoSyncSyncedSubtitle.mark(
-                chosenUrl,
-                if (withinToleranceMs != null) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
-            )
+            // The text comparison alone never says "synced": the audio must confirm the timing first.
+            val audioChecks = audioFallback?.verify(chosenUrl) == true
+            if (!audioChecks) {
+                audioFallback?.disarm()
+                AutoSyncSyncedSubtitle.mark(
+                    chosenUrl,
+                    if (withinToleranceMs != null) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+                )
+            }
 
             AutoSyncDebugLog.info {
                 "AUTO APPLY V2 sidecar=true bufferPreserved=true " +
@@ -457,9 +464,10 @@ internal class AutoSyncPlayerCoordinator(
                 )
             }
 
-            showToast(AutoSyncBubbleKind.Success) {
+            showToast(if (audioChecks) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Success) {
                 getString(
                     when {
+                        audioChecks -> Res.string.autosync_toast_checking_audio
                         chosenUrl != url -> Res.string.autosync_toast_synced_replaced
                         withinToleranceMs != null -> Res.string.autosync_toast_in_sync
                         else -> Res.string.autosync_toast_synced
@@ -472,6 +480,14 @@ internal class AutoSyncPlayerCoordinator(
             )
         }
     }
+
+    /** What the audio needs to read and replace the ASS subtitle [url] that libass shows as [body]. */
+    private fun libassAudioHandle(token: Long, assHandler: AssHandler, url: String, body: String) =
+        LibassSubtitleHandle(
+            body = body,
+            isShowing = { token == libassOperationToken },
+            replace = { text -> AutoSyncLibassSubtitles.apply(assHandler, addonSubtitleTrackId(url), text) },
+        )
 
     private fun startLibass(
         token: Long,
@@ -487,9 +503,12 @@ internal class AutoSyncPlayerCoordinator(
         fun isAss(candidateUrl: String) =
             PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
 
+        audioFallback?.arm()
         val statusRun = AutoSyncSyncedSubtitle.start(url)
 
         job = scope.launch {
+            // True once the audio checks AutoSync's timing: it then stays armed and says "synced" itself.
+            var audioChecks = false
             try {
                 var outcome: AutoSyncAnalysisOutcome? = null
                 var searchScope = candidateScope
@@ -528,8 +547,24 @@ internal class AutoSyncPlayerCoordinator(
                 currentCoroutineContext().ensureActive()
                 if (token != libassOperationToken) return@launch
                 if (resolved == null) {
-                    showToast(AutoSyncBubbleKind.Failure) { buildAutoSyncFailureToast(outcome) }
-                    AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                    // Original timing kept: sync it to the audio instead, unless the subtitle itself failed to load.
+                    val original = if (outcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE) {
+                        runCatching {
+                            AutomaticSubtitleSync.downloadSubtitleBody(
+                                url = url,
+                                headers = subtitleHeaders,
+                                languageHint = subtitleLanguage,
+                            )
+                        }.getOrNull()
+                    } else null
+                    currentCoroutineContext().ensureActive()
+                    if (token != libassOperationToken) return@launch
+                    audioChecks = original != null &&
+                        audioFallback?.takeOverLibass(url, libassAudioHandle(token, assHandler, url, original)) == true
+                    if (!audioChecks) AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                    showToast(if (audioChecks) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Failure) {
+                        if (audioChecks) getString(Res.string.autosync_toast_failed_audio_fallback) else buildAutoSyncFailureToast(outcome)
+                    }
                     return@launch
                 }
 
@@ -548,13 +583,19 @@ internal class AutoSyncPlayerCoordinator(
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
                     onSubtitleDelayChanged(0)
                     appliedListener?.invoke(chosenUrl, 0)
-                    AutoSyncSyncedSubtitle.mark(chosenUrl)
-                    showToast(AutoSyncBubbleKind.Success) { getString(Res.string.autosync_toast_synced_replaced) }
+                    // The text comparison alone never says "synced": the audio must confirm the timing first.
+                    audioChecks = audioFallback?.verify(chosenUrl) == true
+                    if (!audioChecks) AutoSyncSyncedSubtitle.mark(chosenUrl)
+                    showToast(if (audioChecks) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Success) {
+                        getString(if (audioChecks) Res.string.autosync_toast_checking_audio else Res.string.autosync_toast_synced_replaced)
+                    }
                     return@launch
                 }
                 val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
                 val withinTolerance = tolerance > 0 && chosenUrl == url &&
                     resolved.timeline.maxAlignmentShiftMs() <= tolerance
+                // The text libass shows once AutoSync is done; the audio checks the timing of this text.
+                var shownText: String? = null
                 if (!withinTolerance) {
                     val body = resolved.subtitleBody ?: AutomaticSubtitleSync.downloadSubtitleBody(
                         url = chosenUrl,
@@ -570,6 +611,7 @@ internal class AutoSyncPlayerCoordinator(
                     }
                     currentCoroutineContext().ensureActive()
                     if (token != libassOperationToken) return@launch
+                    shownText = retimed
                     val trackId = addonSubtitleTrackId(chosenUrl)
                     if (chosenUrl == url) {
                         AutoSyncLibassSubtitles.apply(assHandler, trackId, retimed)
@@ -581,13 +623,29 @@ internal class AutoSyncPlayerCoordinator(
                 }
                 onSubtitleDelayChanged(0)
                 appliedListener?.invoke(chosenUrl, 0)
-                AutoSyncSyncedSubtitle.mark(chosenUrl)
-                showToast(AutoSyncBubbleKind.Success) { getString(Res.string.autosync_toast_synced) }
+                val checkedText = shownText ?: resolved.subtitleBody ?: runCatching {
+                    AutomaticSubtitleSync.downloadSubtitleBody(
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders.ifEmpty { getSubtitleHeaders(chosenUrl) },
+                        languageHint = subtitleLanguage,
+                    )
+                }.getOrNull()
+                currentCoroutineContext().ensureActive()
+                if (token != libassOperationToken) return@launch
+                audioChecks = checkedText != null &&
+                    audioFallback?.verifyLibass(chosenUrl, libassAudioHandle(token, assHandler, chosenUrl, checkedText)) == true
+                if (!audioChecks) AutoSyncSyncedSubtitle.mark(chosenUrl)
+                showToast(if (audioChecks) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Success) {
+                    getString(if (audioChecks) Res.string.autosync_toast_checking_audio else Res.string.autosync_toast_synced)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
                 if (token == libassOperationToken) showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
                 if (token == libassOperationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+            } finally {
+                // Nothing left for the audio to do (and this run was not replaced by a newer one).
+                if (!audioChecks && token == libassOperationToken) audioFallback?.disarm()
             }
         }.also { activeJob ->
             activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }

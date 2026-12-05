@@ -35,6 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -58,6 +59,13 @@ internal interface MpvAudioSyncHost {
         language: String?,
     )
 }
+
+/** libass shows an ASS/SSA subtitle: [body] is the text it shows now; [replace] makes it show another text. */
+internal class LibassSubtitleHandle(
+    val body: String,
+    val isShowing: () -> Boolean,
+    val replace: suspend (String) -> Unit,
+)
 
 /**
  * Audio subtitle sync as AutoSync's fallback, for one stream of one Android player.
@@ -107,6 +115,10 @@ internal class AudioSyncFallback private constructor(
         val generation: Long,
         var mpvTrackId: Int? = null,
         var mpvReplacedUrl: String? = url,
+        /** What mpv shows without the audio's copy: the original, or the copy AutoSync loaded when the audio only checks it. */
+        val mpvBase: String = url,
+        /** Set when libass shows the subtitle (ASS/SSA): how to read and replace it. */
+        val libass: LibassSubtitleHandle? = null,
     )
 
     private val target = AtomicReference<Target?>(null)
@@ -132,6 +144,13 @@ internal class AudioSyncFallback private constructor(
     private var unmatchedPlayedMs = 0L
     private var unmatchedReported = false
     private var lockConfirmed = false
+
+    /** The audio is checking the timing AutoSync applied (see [verify]), not syncing from scratch. */
+    @Volatile
+    private var verifying = false
+    private var verifiedCorrectionShown = false
+    private var pendingDelays: List<Long>? = null
+    private var pendingPlayedMs = 0L
 
     private val trackListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
@@ -248,6 +267,9 @@ internal class AudioSyncFallback private constructor(
             disarm()
             return false
         }
+        verifying = false
+        verifiedCorrectionShown = false
+        controller.verifyMode = false
         takeOverJob?.cancel()
         statusRun = AutoSyncSyncedSubtitle.start(url)
         if (isMpv) {
@@ -282,6 +304,119 @@ internal class AudioSyncFallback private constructor(
             controller.startSession(url, cues)
         }
         return true
+    }
+
+    /**
+     * AutoSync applied its own timing to [url] (ExoPlayer sidecar). The label stays "in progress"
+     * until the audio itself confirms that timing; if the audio finds it clearly and steadily off,
+     * the correction is applied on top. Returns false when the audio cannot check it.
+     */
+    override fun verify(url: String, shownBody: String?, shownPath: String?): Boolean {
+        if (!AudioSyncSettings.fallbackEnabled.value || !controller.enabled) return false
+        if (isMpv) return verifyMpv(url, shownBody, shownPath)
+        val activeSidecar = sidecar ?: return false
+        val generation = activeSidecar.currentGenerationFor(url) ?: return false
+        val cues = activeSidecar.sidecarTimedCues
+        if (cues.isEmpty()) return false
+        takeOverJob?.cancel()
+        statusRun = AutoSyncSyncedSubtitle.start(url)
+        target.set(Target(url, cues, generation))
+        appliedModel = null
+        unmatchedPlayedMs = 0L
+        unmatchedReported = false
+        lockConfirmed = false
+        verifiedCorrectionShown = false
+        pendingDelays = null
+        pendingPlayedMs = 0L
+        verifying = true
+        controller.verifyMode = true
+        startTicker()
+        SyncLog.i("AutoSync applied its timing to $url; the audio checks it")
+        controller.startSession(url, cues)
+        return true
+    }
+
+    /**
+     * mpv: the audio checks the subtitle AutoSync loaded. The cues come from that subtitle's text
+     * ([shownBody], saved at [shownPath], or the original when AutoSync kept it), so the audio's
+     * mapping is relative to what mpv shows now.
+     */
+    private fun verifyMpv(url: String, shownBody: String?, shownPath: String?): Boolean {
+        if (mpvHost == null || shownBody.isNullOrBlank()) return false
+        if (AudioSyncSettings.samplingMode.value == AudioSamplingMode.OFF) {
+            SyncLog.i("audio sampling is off; the mpv engine has no other audio to check AutoSync's timing")
+            return false
+        }
+        val cues = runCatching { parseSidecarTimedCuesRobust(shownBody, shownPath ?: url).cues }
+            .getOrDefault(emptyList())
+        if (cues.isEmpty()) return false
+        activeMpvSubtitleUrl = url
+        val shownSource = shownPath ?: url
+        beginVerification(url, cues, Target(url, cues, generation = 0L, mpvReplacedUrl = shownSource, mpvBase = shownSource))
+        return true
+    }
+
+    /**
+     * libass: AutoSync kept the ASS/SSA subtitle's original timing ([handle] has its text), so the
+     * audio syncs it from scratch. Returns false when it cannot, so AutoSync reports the failure.
+     */
+    fun takeOverLibass(url: String, handle: LibassSubtitleHandle): Boolean {
+        if (isMpv || !AudioSyncSettings.fallbackEnabled.value || !controller.enabled) {
+            disarm()
+            return false
+        }
+        val cues = runCatching { parseSidecarTimedCuesRobust(handle.body, url).cues }
+            .getOrDefault(emptyList())
+        if (cues.isEmpty()) {
+            disarm()
+            return false
+        }
+        verifying = false
+        verifiedCorrectionShown = false
+        controller.verifyMode = false
+        takeOverJob?.cancel()
+        statusRun = AutoSyncSyncedSubtitle.start(url)
+        target.set(Target(url, cues, generation = 0L, libass = handle))
+        appliedModel = null
+        unmatchedPlayedMs = 0L
+        unmatchedReported = false
+        lockConfirmed = false
+        startTicker()
+        SyncLog.i("AutoSync kept the original timing of $url on libass; syncing it to the audio")
+        controller.startSession(url, cues)
+        return true
+    }
+
+    /**
+     * libass (ExoPlayer showing an ASS/SSA subtitle): the audio checks the text AutoSync made libass
+     * show ([handle]). A correction replaces libass's track with the text retimed by the audio.
+     */
+    fun verifyLibass(url: String, handle: LibassSubtitleHandle): Boolean {
+        if (isMpv || !AudioSyncSettings.fallbackEnabled.value || !controller.enabled) return false
+        val cues = runCatching { parseSidecarTimedCuesRobust(handle.body, url).cues }
+            .getOrDefault(emptyList())
+        if (cues.isEmpty()) return false
+        beginVerification(url, cues, Target(url, cues, generation = 0L, libass = handle))
+        return true
+    }
+
+    /** Starts the audio check of the subtitle [next] stands for, whose cues are [cues]. */
+    private fun beginVerification(url: String, cues: List<CuesWithTiming>, next: Target) {
+        takeOverJob?.cancel()
+        statusRun = AutoSyncSyncedSubtitle.start(url)
+        target.set(next)
+        appliedModel = null
+        unmatchedPlayedMs = 0L
+        unmatchedReported = false
+        lockConfirmed = false
+        verifiedCorrectionShown = false
+        pendingDelays = null
+        pendingPlayedMs = 0L
+        verifying = true
+        controller.verifyMode = true
+        startTicker()
+        SyncLog.i("AutoSync applied its timing to $url; the audio checks it")
+        controller.startSession(url, cues)
     }
 
     /** mpv: the subtitle's cues come from its file, as mpv shows them without the sidecar. */
@@ -327,7 +462,7 @@ internal class AudioSyncFallback private constructor(
 
     /** The subtitle [current] was made for is still the one shown. */
     private fun stillShown(current: Target): Boolean =
-        if (isMpv) isMpvShowing(current.url) else sidecar?.currentGenerationFor(current.url) == current.generation
+        current.libass?.let { it.isShowing() } ?: if (isMpv) isMpvShowing(current.url) else sidecar?.currentGenerationFor(current.url) == current.generation
 
     /** The user moved to another subtitle or track, or AutoSync starts over. */
     override fun stop(restoreOriginalOnMpv: Boolean) {
@@ -341,7 +476,14 @@ internal class AudioSyncFallback private constructor(
         if (!restoreOriginalOnMpv) activeMpvSubtitleUrl = null
         target.getAndSet(null)?.let { previous ->
             AutoSyncSyncedSubtitle.clear()
-            if (isMpv) {
+            val libass = previous.libass
+            if (libass != null) {
+                // Back to the text AutoSync left libass showing, if the audio had changed it.
+                if ((verifiedCorrectionShown || (!verifying && appliedModel != null)) && libass.isShowing()) {
+                    scope.launch { runCatching { libass.replace(libass.body) } }
+                }
+                Unit
+            } else if (isMpv) {
                 showOriginalOnMpv(previous, restoreOriginal = restoreOriginalOnMpv && previousMpvUrl == previous.url)
             } else {
                 // Leave the subtitle on its original timing if it is still the one shown.
@@ -356,6 +498,11 @@ internal class AudioSyncFallback private constructor(
         appliedModel = null
         pendingStatus = null
         lockConfirmed = false
+        verifying = false
+        verifiedCorrectionShown = false
+        pendingDelays = null
+        pendingPlayedMs = 0L
+        controller.verifyMode = false
         controller.listensBeforeSession = false
         controller.stopSession()
     }
@@ -393,14 +540,18 @@ internal class AudioSyncFallback private constructor(
                 }
                 val isPlaying = player?.isPlaying ?: (snapshot?.isPlaying == true)
                 controller.onPlaybackPosition(positionMs, durationMs)
-                val model = controller.currentModel()
-                if (current != null && model !== appliedModel) {
-                    appliedModel = model
-                    apply(current, model)
+                if (verifying) {
+                    if (current != null) verifyTick(current, durationMs, isPlaying)
+                } else {
+                    val model = controller.currentModel()
+                    if (current != null && model !== appliedModel) {
+                        appliedModel = model
+                        apply(current, model)
+                    }
                 }
                 val status = pendingStatus
                 pendingStatus = null
-                if (current != null && target.get() === current && status != null) {
+                if (current != null && target.get() === current && status != null && (!verifying || status == AudioSyncStatus.Failed)) {
                     when (status) {
                         is AudioSyncStatus.Synced, is AudioSyncStatus.Adjusted -> {
                             if (appliedModel != null && appliedModel === controller.currentModel()) {
@@ -432,7 +583,8 @@ internal class AudioSyncFallback private constructor(
                     if (unmatchedPlayedMs >= UNMATCHED_REPORT_MS) {
                         unmatchedReported = true
                         SyncLog.i("no audio match after ${unmatchedPlayedMs / 1_000}s of playback; still searching")
-                        AutoSyncSyncedSubtitle.fail(statusRun)
+                        // Checking AutoSync's timing: it stays "in progress" rather than claiming a failure.
+                        if (!verifying) AutoSyncSyncedSubtitle.fail(statusRun)
                     }
                 }
                 delay(TICK_MS)
@@ -440,7 +592,74 @@ internal class AudioSyncFallback private constructor(
         }
     }
 
+    /**
+     * One check of the timing AutoSync applied. The audio's mapping is relative to the cues now
+     * shown: near zero everywhere confirms them (label: synced); a clear offset that stays the same
+     * for [VERIFY_STABLE_MS] of playback is applied on top; anything else leaves AutoSync's timing.
+     */
+    private suspend fun verifyTick(current: Target, durationMs: Long, isPlaying: Boolean) {
+        val model = controller.confirmedModel()
+        if (model == null) {
+            pendingDelays = null
+            pendingPlayedMs = 0L
+            if (verifiedCorrectionShown) {
+                verifiedCorrectionShown = false
+                appliedModel = null
+                apply(current, null)
+            }
+            if (lockConfirmed) {
+                lockConfirmed = false
+                statusRun = AutoSyncSyncedSubtitle.start(current.url)
+            }
+            return
+        }
+        val delays = verifyDelaysMs(model, durationMs)
+        if (delays.all { abs(it) <= VERIFY_OK_MS }) {
+            pendingDelays = null
+            pendingPlayedMs = 0L
+            if (verifiedCorrectionShown) {
+                verifiedCorrectionShown = false
+                appliedModel = null
+                apply(current, null)
+            }
+            if (!lockConfirmed) {
+                lockConfirmed = true
+                SyncLog.i("audio confirms the timing AutoSync applied: $model delays=$delays")
+                AutoSyncSyncedSubtitle.mark(current.url)
+            }
+            return
+        }
+        val previous = pendingDelays
+        if (previous == null || previous.size != delays.size ||
+            previous.indices.any { abs(previous[it] - delays[it]) > VERIFY_SAME_MS }
+        ) {
+            pendingDelays = delays
+            pendingPlayedMs = 0L
+            return
+        }
+        if (isPlaying) pendingPlayedMs += TICK_MS
+        if (pendingPlayedMs < VERIFY_STABLE_MS) return
+        if (model !== appliedModel) {
+            appliedModel = model
+            verifiedCorrectionShown = true
+            SyncLog.i("audio says AutoSync's timing is off; correcting with $model delays=$delays")
+            apply(current, model)
+        }
+        if (!lockConfirmed && target.get() === current) {
+            lockConfirmed = true
+            AutoSyncSyncedSubtitle.mark(current.url)
+        }
+    }
+
+    /** How far the subtitle is displaced (ms) at several places of the film, from the start to the end. */
+    private fun verifyDelaysMs(model: SubtitleSyncModel, durationMs: Long): List<Long> {
+        val span = if (durationMs > 0L) durationMs else 2 * 60 * 60_000L
+        val points = listOf(0L, span / 4, span / 2, span * 3 / 4, span) + model.segments.map { it.fromMediaMs + 1 }
+        return points.map { model.delayUsAt(it * 1_000L) / 1_000L }
+    }
+
     private suspend fun apply(current: Target, model: SubtitleSyncModel?) {
+        current.libass?.let { return applyOnLibass(current, it, model) }
         if (isMpv) return applyOnMpv(current, model)
         val retimed = withContext(Dispatchers.Default) { retime(current.cues, model) }
         if (target.get() !== current) return
@@ -451,6 +670,16 @@ internal class AudioSyncFallback private constructor(
             expectedGeneration = current.generation,
         ) == true
         if (!committed) stop(restoreOriginalOnMpv = false)
+    }
+
+    /** libass: shows the ASS text retimed by [model] (the text AutoSync made it show, when null). */
+    private suspend fun applyOnLibass(current: Target, handle: LibassSubtitleHandle, model: SubtitleSyncModel?) {
+        val text = withContext(Dispatchers.Default) { retimeAss(handle.body, model) }
+        if (target.get() !== current || !handle.isShowing()) return
+        runCatching { handle.replace(text) }.onFailure {
+            SyncLog.w("libass did not accept the synced subtitle: ${it.message}")
+            stop(restoreOriginalOnMpv = false)
+        }
     }
 
     /**
@@ -491,10 +720,10 @@ internal class AudioSyncFallback private constructor(
     private fun showOriginalOnMpv(previous: Target, restoreOriginal: Boolean) {
         val trackId = previous.mpvTrackId ?: return
         previous.mpvTrackId = null
-        if (restoreOriginal) previous.mpvReplacedUrl = previous.url
+        if (restoreOriginal) previous.mpvReplacedUrl = previous.mpvBase
         val host = mpvHost ?: return
         val candidate = candidates.firstOrNull { it.url == previous.url }
-        val originalUrl = previous.url.takeIf { restoreOriginal }
+        val originalUrl = previous.mpvBase.takeIf { restoreOriginal }
         val title = candidate?.name?.takeIf { it.isNotBlank() }
         val language = candidate?.language?.takeIf { it.isNotBlank() }?.let(PlayerSubtitleUtils::normalizeLanguageCode)
         scope.launch {
@@ -584,6 +813,13 @@ internal class AudioSyncFallback private constructor(
         private const val CUES_WAIT_MS = 5_000L
         private const val CUES_POLL_MS = 50L
         private const val UNMATCHED_REPORT_MS = 5 * 60_000L
+
+        /** Audio and AutoSync agree when the subtitle is displaced by at most this, everywhere. */
+        private const val VERIFY_OK_MS = 250L
+
+        /** A correction is only applied if the audio keeps saying it within this, for [VERIFY_STABLE_MS]. */
+        private const val VERIFY_SAME_MS = 150L
+        private const val VERIFY_STABLE_MS = 20_000L
         private val initialized = AtomicBoolean(false)
 
         /** Settings persistence and the speech model. Safe to call more than once. */
@@ -660,6 +896,61 @@ internal class AudioSyncFallback private constructor(
             val host = Uri.parse(url).host.orEmpty().lowercase()
             host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
         }.getOrDefault(false)
+
+        /**
+         * ASS/SSA [text] with every Dialogue line retimed by [model], as [retime] does for cues: lines
+         * the model cannot place are dropped, durations follow the segment's scale. Styling is kept.
+         */
+        internal fun retimeAss(text: String, model: SubtitleSyncModel?): String {
+            if (model == null) return text
+            var inEvents = false
+            var columns = emptyList<String>()
+            val out = ArrayList<String>()
+            for (raw in text.split('\n')) {
+                val cr = if (raw.endsWith("\r")) "\r" else ""
+                val line = raw.removeSuffix("\r")
+                val trimmed = line.trim()
+                if (trimmed.startsWith("[")) inEvents = trimmed.equals("[Events]", ignoreCase = true)
+                if (inEvents && trimmed.startsWith("Format:", ignoreCase = true)) {
+                    columns = trimmed.substringAfter(':').split(',').map { it.trim().lowercase(Locale.ROOT) }
+                }
+                val startAt = columns.indexOf("start")
+                val endAt = columns.indexOf("end")
+                if (!inEvents || startAt < 0 || endAt < 0 || !trimmed.startsWith("Dialogue:", ignoreCase = true)) {
+                    out.add(raw)
+                    continue
+                }
+                val prefix = line.substringBefore(':') + ":"
+                val parts = line.substringAfter(':').split(',', limit = columns.size).toMutableList()
+                val startUs = assTimeUs(parts.getOrNull(startAt))
+                val endUs = assTimeUs(parts.getOrNull(endAt))
+                if (parts.size != columns.size || startUs == null || endUs == null) {
+                    out.add(raw)
+                    continue
+                }
+                val newStartUs = model.mediaTimeUs(startUs) ?: continue
+                val newEndUs = newStartUs + ((endUs - startUs) * model.segmentAt(newStartUs / 1_000L).scale).toLong()
+                parts[startAt] = assTime(newStartUs)
+                parts[endAt] = assTime(newEndUs)
+                out.add(prefix + parts.joinToString(",") + cr)
+            }
+            return out.joinToString("\n")
+        }
+
+        /** `H:MM:SS.cc` as microseconds; null when it is not a time. */
+        private fun assTimeUs(value: String?): Long? {
+            val pieces = value?.trim()?.split(':') ?: return null
+            if (pieces.size != 3) return null
+            val hours = pieces[0].toLongOrNull() ?: return null
+            val minutes = pieces[1].toLongOrNull() ?: return null
+            val seconds = pieces[2].toDoubleOrNull() ?: return null
+            return ((hours * 3_600L + minutes * 60L) * 1_000_000L) + (seconds * 1_000_000.0).toLong()
+        }
+
+        private fun assTime(timeUs: Long): String {
+            val cs = ((timeUs.coerceAtLeast(0L) + 5_000L) / 10_000L)
+            return String.format(Locale.ROOT, "%d:%02d:%02d.%02d", cs / 360_000L, cs / 6_000L % 60L, cs / 100L % 60L, cs % 100L)
+        }
 
         /** [cues] as SubRip text; cues without a start are skipped, open-ended ones last 2 s. */
         internal fun toSrt(cues: List<CuesWithTiming>): String = buildString {
