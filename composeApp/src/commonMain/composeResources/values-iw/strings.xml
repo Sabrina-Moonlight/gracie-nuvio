@@ -607,35 +607,19 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="detail_tab_trailer">טריילר</string>
     <string name="detail_trailer_category_count">%1$s (%2$d)</string>
     <string name="detail_trailers_title">טריילרים</string>
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.4
-    <string name="downloads_empty_episodes">אין פרקים שהושלמו</string>
-=======
     <string name="downloads_delete_message">הפעולה תפנה %1$s במכשיר הזה.</string>
     <string name="downloads_delete_title">למחוק את %1$s?</string>
     <string name="downloads_downloading_count">%1$d בהורדה</string>
     <string name="downloads_empty_message">יש ללחוץ לחיצה ארוכה על מקור ולבחור “הורדת קובץ” כדי לצפות בו במצב לא מקוון.</string>
->>>>>>> NUVIO-1.1.0-beta.5
     <string name="downloads_empty_title">עדיין אין הורדות</string>
     <string name="downloads_open_directory">פתיחת תיקיית ההורדות</string>
     <string name="downloads_open_directory_failed">לא ניתן לפתוח את תיקיית ההורדות</string>
     <string name="downloads_pause_all">השהיית הכול</string>
     <string name="downloads_resume_all">חידוש הכול</string>
     <string name="downloads_section_active">פעילות</string>
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.4
-    <string name="downloads_section_movies">סרטים</string>
-    <string name="downloads_section_shows">סדרות</string>
-=======
     <string name="downloads_section_downloaded">הורדו</string>
->>>>>>> NUVIO-1.1.0-beta.5
     <string name="downloads_show_downloads">הצגת הורדות</string>
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.4
-    <string name="downloads_status_completed">הושלם • %1$s</string>
-=======
     <string name="downloads_speed">%1$s/s</string>
->>>>>>> NUVIO-1.1.0-beta.5
     <string name="downloads_status_downloading">בהורדה • %1$s</string>
     <string name="downloads_status_failed">נכשל</string>
     <string name="downloads_status_paused">מושהה • %1$s</string>
@@ -2254,25 +2238,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
         <item quantity="two">משודר מוחרתיים</item>
         <item quantity="other">משודר בעוד %1$d ימים</item>
     </plurals>
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.4
-    <string name="cw_airs_date_short">%1$s</string>
-    <string name="cw_airs_today_short">היום</string>
-    <string name="cw_airs_tomorrow_short">מחר</string>
-    <plurals name="cw_airs_in_days_short">
-        <item quantity="one">בעוד %1$d יום</item>
-        <item quantity="other">בעוד %1$d ימים</item>
-    </plurals>
-=======
-    <string name="cw_airs_date_short">%1$s</string>
-    <string name="cw_airs_today_short">היום</string>
-    <string name="cw_airs_tomorrow_short">מחר</string>
-    <plurals name="cw_airs_in_days_short">
-        <item quantity="one">בעוד יום</item>
-        <item quantity="two">בעוד יומיים</item>
-        <item quantity="other">בעוד %1$d ימים</item>
-    </plurals>
->>>>>>> NUVIO-1.1.0-beta.5
     <string name="cw_new_episode">פרק חדש</string>
     <string name="cw_new_season">עונה חדשה</string>
     <!-- Pass 4 — platform stubs and dynamic title fallbacks -->

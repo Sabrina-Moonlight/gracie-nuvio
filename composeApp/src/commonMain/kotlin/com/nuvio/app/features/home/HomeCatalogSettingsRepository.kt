@@ -409,13 +409,7 @@ object HomeCatalogSettingsRepository {
     }
 
     private fun publish() {
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.4
-        val collectionMap = collectionDefinitions.associateBy { it.key }
-=======
-        val collectionMap = collectionDefinitions.associateBy { it.key }
         val effectiveOrder = effectiveOrderIndex()
->>>>>>> NUVIO-1.1.0-beta.5
         val catalogItems = definitions
             .map { definition ->
                 val preference = preferences[definition.key]

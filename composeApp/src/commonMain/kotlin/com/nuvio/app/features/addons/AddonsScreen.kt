@@ -69,53 +69,6 @@ import com.nuvio.app.features.usenet.UsenetSourceConfiguration
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
-@Composable
-<<<<<<< GRACIE
-internal fun AddonsSettingsPageContent(
-||||||| NUVIO-1.1.0-beta.4
-fun AddonsScreen(
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    onBack: (() -> Unit)? = null,
-) {
-    NuvioScreen(modifier = modifier) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = title ?: stringResource(Res.string.addon_title),
-                onBack = onBack,
-            ) {
-            }
-        }
-        item {
-            AddonsSettingsPageContent()
-        }
-    }
-}
-
-@Composable
-internal fun AddonsSettingsPageContent(
-=======
-fun AddonsScreen(
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    onBack: (() -> Unit)? = null,
-) {
-    val rows = rememberAddonListRows()
-    NuvioScreen(
-        modifier = modifier,
-        onReorder = ::moveAddonListRow,
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = title ?: stringResource(Res.string.addon_title),
-                onBack = onBack,
-            ) {
-            }
-        }
-        addonsPageContent(rows)
-    }
-}
-
 internal fun LazyListScope.addonsPageContent(rows: List<AddonListRow>) {
     item(key = ADDONS_PAGE_HEADER_KEY) {
         AddonsPageHeader(modifier = Modifier.fillMaxWidth())
@@ -129,7 +82,6 @@ private const val ADDONS_PAGE_HEADER_KEY = "addons-page-header"
 
 @Composable
 private fun AddonsPageHeader(
->>>>>>> NUVIO-1.1.0-beta.5
     modifier: Modifier = Modifier,
 ) {
     val uiState by AddonRepository.uiState.collectAsStateWithLifecycle()

@@ -30,14 +30,7 @@ import org.jetbrains.compose.resources.getString
 import kotlinx.serialization.json.Json
 
 object EpisodeReleaseNotificationsRepository {
-<<<<<<< GRACIE
-    private const val metadataFetchConcurrency = 4
-||||||| NUVIO-1.1.0-beta.4
-    private const val metadataFetchConcurrency = 4
-    private const val testNotificationDelaySeconds = 1L
-=======
     private const val calendarWaitMs = 15_000L
->>>>>>> NUVIO-1.1.0-beta.5
 
     private val log = Logger.withTag("EpisodeReleaseNotifications")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
