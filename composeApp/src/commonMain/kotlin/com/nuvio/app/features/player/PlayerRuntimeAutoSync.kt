@@ -3,9 +3,9 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import com.nuvio.app.features.autosync.AutoSyncPlayerController
-import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
-import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
+import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
+import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesRepository
+import com.nuvio.app.features.subtitlesync.AutoSyncSubtitleCandidate
 import kotlinx.coroutines.flow.collect
 
 private fun PlayerScreenRuntime.currentAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =

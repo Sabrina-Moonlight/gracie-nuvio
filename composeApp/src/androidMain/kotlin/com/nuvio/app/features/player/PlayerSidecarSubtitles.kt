@@ -17,8 +17,8 @@ import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.ui.SubtitleView
 import com.nuvio.app.R
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
-import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
-import com.nuvio.app.features.autosync.AutomaticSubtitleSync
+import com.nuvio.app.features.subtitlesync.AutoSyncSyncedSubtitle
+import com.nuvio.app.features.subtitlesync.AutomaticSubtitleSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

@@ -16,7 +16,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.text.SubtitleParser
-import com.nuvio.app.features.autosync.AutoSyncLibassSubtitles
+import com.nuvio.app.features.subtitlesync.AutoSyncLibassSubtitles
 import com.nuvio.tv.libass.media.AssHandler
 import com.nuvio.tv.libass.media.extractor.AssMatroskaExtractor
 import com.nuvio.tv.libass.media.parser.AssSubtitleParserFactory
