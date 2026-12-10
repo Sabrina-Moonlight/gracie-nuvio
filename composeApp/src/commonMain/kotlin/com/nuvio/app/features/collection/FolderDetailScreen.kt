@@ -57,6 +57,13 @@ import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
+<<<<<<< GRACIE
+||||||| NUVIO-1.1.0-beta.5
+import com.nuvio.app.features.home.PosterShape
+=======
+import com.nuvio.app.features.library.LocalLibraryMembershipLookup
+import com.nuvio.app.features.home.PosterShape
+>>>>>>> NUVIO-1.1.0-beta.7
 import com.nuvio.app.features.home.canOpenCatalog
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.home.components.HomeCatalogRowSection
@@ -303,6 +310,7 @@ private fun TabbedGridContent(
                                     watchedKeys = watchedKeys,
                                     item = item,
                                 ),
+                                isInLibrary = LocalLibraryMembershipLookup.current.contains(item.id, item.type),
                                 onClick = { onPosterClick(item) },
                             )
                         }
