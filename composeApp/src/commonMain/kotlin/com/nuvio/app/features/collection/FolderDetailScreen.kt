@@ -57,13 +57,7 @@ import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.6
-import com.nuvio.app.features.home.PosterShape
-=======
 import com.nuvio.app.features.library.LocalLibraryMembershipLookup
-import com.nuvio.app.features.home.PosterShape
->>>>>>> NUVIO-1.1.0-beta.7
 import com.nuvio.app.features.home.canOpenCatalog
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.home.components.HomeCatalogRowSection

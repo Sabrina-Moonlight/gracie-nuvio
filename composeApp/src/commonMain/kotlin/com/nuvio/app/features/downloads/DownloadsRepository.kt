@@ -689,15 +689,10 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
-<<<<<<< GRACIE
-    val extension = extensionHint ?: sourceUrl.fileExtensionFromUrl()
-||||||| NUVIO-1.1.0-beta.6
-    val extension = sourceUrl.fileExtensionFromUrl()
-=======
-    val extension = sourceUrl.fileExtensionFromUrl()
+    val extension = extensionHint
+        ?: sourceUrl.fileExtensionFromUrl()
         ?: sourceFileName?.fileExtensionFromUrl()
         ?: "mp4"
->>>>>>> NUVIO-1.1.0-beta.7
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
