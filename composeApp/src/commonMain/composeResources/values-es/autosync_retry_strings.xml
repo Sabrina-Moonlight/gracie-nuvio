@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosync_retry_action">¿AutoSync falló? Probar otra referencia</string>
+    <string name="autosync_retry_exhausted">No hay más referencias adecuadas. Se mantiene el tiempo actual.</string>
+    <string name="autosync_retry_failed">No se pudo probar otra referencia. Se mantiene el tiempo actual.</string>
+    <string name="autosync_retry_trying">Probando otra referencia…</string>
+    <string name="autosync_retry_updated">AutoSync actualizado. Inténtalo de nuevo si el tiempo sigue desfasado.</string>
+    <string name="autosync_toast_retry_none">Auto Sync • No se encontró una referencia mejor</string>
+    <string name="autosync_toast_retry_synced">Auto Sync • Sincronizado con otra referencia</string>
+    <string name="autosync_toast_failed_no_reference">Auto Sync • No hay subtítulos incrustados para comparar • no se han cambiado los tiempos del subtítulo</string>
+    <string name="autosync_toast_no_fit">Falló la sincronización: estos subtítulos no coinciden con esta versión del video.</string>
+    <string name="autosync_toast_synced_replaced">Auto Sync • Se ha cambiado a un subtítulo que coincide mejor</string>
+</resources>

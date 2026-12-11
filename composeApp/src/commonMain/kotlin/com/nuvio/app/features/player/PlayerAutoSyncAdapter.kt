@@ -1,13 +1,14 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.features.autosync.AutoSyncPlayerController
-import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
+import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
+import com.nuvio.app.features.subtitlesync.AutoSyncSubtitleCandidate
 
 internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
     videoId: String?,
 ) {
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId)
+    val autoSync = this as? AutoSyncPlayerController ?: return
+    if (contentType != null && videoId != null) autoSync.setAutoSyncContent(contentType, videoId)
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(

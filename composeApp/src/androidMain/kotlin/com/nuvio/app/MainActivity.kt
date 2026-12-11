@@ -2,8 +2,7 @@ package com.nuvio.app
 
 import android.content.Intent
 import android.content.res.Configuration
-import com.nuvio.app.features.audiosync.AudioSyncFallback
-import com.nuvio.app.features.autosync.AutoSyncPreferencesAndroid
+import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesAndroid
 import com.nuvio.app.features.pillnav.PillNavPreferencesAndroid
 import com.nuvio.app.features.player.volumeboost.VolumeBoostPreferencesAndroid
 import android.os.Bundle
@@ -96,7 +95,6 @@ open class MainActivity : AppCompatActivity() {
         AutoSyncPreferencesAndroid.initialize(applicationContext) // AutoSync hook
         PillNavPreferencesAndroid.initialize(applicationContext) // Pill nav hook
         VolumeBoostPreferencesAndroid.initialize(applicationContext) // Volume boost hook
-        AudioSyncFallback.initialize(applicationContext)
         window.setBackgroundDrawableResource(R.color.nuvio_background)
         pipRemoteActionReceiver = PipRemoteActionReceiver.register(this)
         SyncClientIdentityStorage.initialize(applicationContext)

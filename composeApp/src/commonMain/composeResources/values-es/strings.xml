@@ -795,6 +795,8 @@
     <string name="settings_continue_watching_blur_next_up_title">Desenfoque no visto en Continuar viendo</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Incluya los próximos episodios en Continuar viendo antes de que salgan al aire.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Mostrar episodios siguientes no emitidos</string>
+    <string name="settings_continue_watching_show_premieres_title">Mostrar estrenos en Seguir viendo</string>
+    <string name="settings_continue_watching_show_premieres_description">Muestra en Seguir viendo el primer episodio de las series nuevas de tu biblioteca.</string>
     <string name="settings_continue_watching_section_sort_order">ORDEN DE CLASIFICACIÓN</string>
     <string name="settings_continue_watching_sort_mode_title">Orden de clasificación</string>
     <string name="settings_continue_watching_sort_mode_default">Por defecto</string>
@@ -950,6 +952,7 @@
     <string name="settings_meta_details_description">Duración, estado, estreno, idioma e información relacionada.</string>
     <string name="settings_meta_hero_trailer_playback">Reproducción del tráiler del héroe</string>
     <string name="settings_meta_hero_trailer_playback_description">Reproduzca vistas previas de avances en el héroe de metadatos cuando haya un avance disponible.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Reproduce vistas previas del tráiler en el héroe de metadatos cuando haya un tráiler disponible. Requiere un addon de metadatos que devuelva tráilers directos; los tráilers de YouTube no son compatibles en esta versión.</string>
     <string name="settings_meta_episode_cards">Tarjetas de episodios</string>
     <string name="settings_meta_episode_cards_description">Elige cómo se muestran los episodios en la pantalla de metadatos.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>

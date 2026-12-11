@@ -32,8 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.nuvio.app.features.autosync.AutoSyncStatusIndicator
-import com.nuvio.app.features.autosync.AutoSyncedChip
+import com.nuvio.app.features.subtitlesync.AutoSyncedChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -320,13 +319,6 @@ fun SubtitleModal(
                     }
                 }
             }
-
-            AutoSyncStatusIndicator(
-                subtitleUrl = effectiveSelectedAddonSubtitle?.url,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(y = 40.dp),
-            )
         }
     }
 }

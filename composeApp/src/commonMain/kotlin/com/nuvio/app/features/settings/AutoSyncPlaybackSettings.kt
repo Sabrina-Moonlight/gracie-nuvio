@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
+import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.player.AudioSyncSettings
 import com.nuvio.app.features.player.SubtitleSyncStatus
 import com.nuvio.app.isIos
