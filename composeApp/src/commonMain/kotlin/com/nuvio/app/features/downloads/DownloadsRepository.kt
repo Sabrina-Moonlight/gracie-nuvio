@@ -208,6 +208,7 @@ object DownloadsRepository {
             episodeTitle = episodeTitle,
             fallbackTitle = stream.streamLabel,
             sourceUrl = sourceUrl,
+            sourceFileName = stream.behaviorHints.filename,
             downloadId = downloadId,
             // Gracie: en torrents la URL es un magnet (sin extension), asi que todo se guardaba como .mp4
             // aunque fuera .mkv. Se usa la extension del nombre real del archivo del torrent.
@@ -668,6 +669,7 @@ private fun buildFileName(
     episodeTitle: String?,
     fallbackTitle: String,
     sourceUrl: String,
+    sourceFileName: String?,
     downloadId: String,
     extensionHint: String? = null,
 ): String {
@@ -687,7 +689,15 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
+<<<<<<< GRACIE
     val extension = extensionHint ?: sourceUrl.fileExtensionFromUrl()
+||||||| NUVIO-1.1.0-beta.6
+    val extension = sourceUrl.fileExtensionFromUrl()
+=======
+    val extension = sourceUrl.fileExtensionFromUrl()
+        ?: sourceFileName?.fileExtensionFromUrl()
+        ?: "mp4"
+>>>>>>> NUVIO-1.1.0-beta.7
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
@@ -709,17 +719,13 @@ private fun String?.videoExtensionOrNull(): String? =
 private fun String.sanitizeFileName(): String =
     trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")
 
-private fun String.fileExtensionFromUrl(): String {
+private fun String.fileExtensionFromUrl(): String? {
     val withoutQuery = substringBefore('?').substringBefore('#')
     val suffix = withoutQuery.substringAfterLast('.', missingDelimiterValue = "")
         .lowercase()
         .trim()
 
-    return if (suffix.length in 2..5 && suffix.all { it.isLetterOrDigit() }) {
-        suffix
-    } else {
-        "mp4"
-    }
+    return suffix.takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
 }
 
 private fun String.isSupportedHttpDownloadUrl(): Boolean {

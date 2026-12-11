@@ -244,6 +244,43 @@ val releaseAppVersionName = providers.gradleProperty("nuvio.app.versionName").or
 val releaseAppVersionCode = readXcconfigValue(appVersionConfigFile, "CURRENT_PROJECT_VERSION")
     ?.toIntOrNull()
     ?: error("CURRENT_PROJECT_VERSION is missing or invalid in ${appVersionConfigFile.path}")
+<<<<<<< GRACIE
+||||||| NUVIO-1.1.0-beta.6
+val iosDistribution = (
+    providers.gradleProperty("nuvio.ios.distribution").orNull
+        ?: System.getenv("NUVIO_IOS_DISTRIBUTION")
+        ?: supabaseProps.getProperty("NUVIO_IOS_DISTRIBUTION")
+        ?: "appstore"
+    ).trim().lowercase()
+require(iosDistribution == "appstore" || iosDistribution == "full") {
+    "NUVIO_IOS_DISTRIBUTION must be 'appstore' or 'full'."
+}
+val iosDistributionSourceDir = if (iosDistribution == "full") {
+    "src/iosFull/kotlin"
+} else {
+    "src/iosAppStore/kotlin"
+}
+val iosFrameworkBundleId = "com.nuvio.media"
+val nuvioEngineAppleFramework = rootProject.file("../nuvio-engine/platform/apple/NuvioEngine.xcframework")
+=======
+val iosDistribution = (
+    providers.gradleProperty("nuvio.ios.distribution").orNull
+        ?: System.getenv("NUVIO_IOS_DISTRIBUTION")
+        ?: supabaseProps.getProperty("NUVIO_IOS_DISTRIBUTION")
+        ?: "appstore"
+    ).trim().lowercase()
+require(iosDistribution == "appstore" || iosDistribution == "full") {
+    "NUVIO_IOS_DISTRIBUTION must be 'appstore' or 'full'."
+}
+val iosDistributionSourceDir = if (iosDistribution == "full") {
+    "src/iosFull/kotlin"
+} else {
+    "src/iosAppStore/kotlin"
+}
+val iosFrameworkBundleId = "com.nuvio.media"
+val nuvioEngineAppleFramework = rootProject.file("../nuvio-engine/platform/apple/NuvioEngine.xcframework")
+val nuvioUsenetAppleFramework = rootProject.file("../nuvio-usenet-engine/build/ios/NuvioUsenet.xcframework")
+>>>>>>> NUVIO-1.1.0-beta.7
 val fullCommonSourceDir = project.file("src/fullCommonMain/kotlin")
 val generatedRuntimeConfigDir = layout.buildDirectory.dir("generated/runtime-config/kotlin")
 val requestedGradleTasks = gradle.startParameter.taskNames.map { taskName ->
@@ -383,6 +420,164 @@ kotlin {
         }
     }
     
+<<<<<<< GRACIE
+||||||| NUVIO-1.1.0-beta.6
+    val iosTargets = listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    )
+
+    iosTargets.forEach { iosTarget ->
+        val nuvioEngineSlice = if (iosTarget.name == "iosArm64") {
+            "ios-arm64"
+        } else {
+            "ios-arm64_x86_64-simulator"
+        }
+        val nuvioEngineSliceDirectory = nuvioEngineAppleFramework.resolve(nuvioEngineSlice)
+        iosTarget.compilations.getByName("main") {
+            cinterops {
+                create("commoncrypto") {
+                    defFile(project.file("src/nativeInterop/cinterop/commoncrypto.def"))
+                    compilerOpts("-I${project.projectDir}/src/nativeInterop/cinterop")
+                }
+                create("appicon") {
+                    defFile(project.file("src/nativeInterop/cinterop/appicon.def"))
+                    compilerOpts("-I${project.projectDir}/src/nativeInterop/cinterop")
+                }
+                if (iosDistribution == "full") {
+                    check(nuvioEngineSliceDirectory.resolve("libCNuvioEngine.a").isFile) {
+                        "Build the local Nuvio Engine Apple XCFramework before compiling iOS Full."
+                    }
+                    create("nuvioengine") {
+                        defFile(project.file("src/nativeInterop/cinterop/nuvioengine.def"))
+                        compilerOpts("-I${nuvioEngineSliceDirectory.resolve("Headers").absolutePath}")
+                        extraOpts("-libraryPath", nuvioEngineSliceDirectory.absolutePath)
+                    }
+                }
+                configureEach {
+                    extraOpts("-Xccall-mode", "direct")
+                }
+            }
+
+            if (iosDistribution == "full") {
+                defaultSourceSet.kotlin.srcDir(fullCommonSourceDir)
+            }
+            defaultSourceSet.kotlin.srcDir(project.file(iosDistributionSourceDir))
+            defaultSourceSet.dependencies {
+                implementation(libs.ktor.client.darwin)
+                if (iosDistribution == "full") {
+                    implementation(libs.quickjs.kt)
+                    implementation(libs.ksoup)
+                }
+            }
+        }
+
+        iosTarget.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+            freeCompilerArgs += listOf("-Xbinary=bundleId=$iosFrameworkBundleId")
+            if (iosDistribution == "full") {
+                linkerOpts(
+                    "-lc++",
+                    "-framework", "Security",
+                    "-framework", "SystemConfiguration",
+                    "-framework", "CoreFoundation",
+                )
+            }
+        }
+
+        if (iosTarget.name == "iosSimulatorArm64") {
+            val testEntitlements = project.file("src/iosTest/resources/keychain-test.entitlements")
+            iosTarget.binaries.withType<TestExecutable>().configureEach {
+                linkerOpts("-sectcreate", "__TEXT", "__entitlements", testEntitlements.absolutePath)
+                linkTaskProvider.configure { inputs.file(testEntitlements) }
+            }
+        }
+    }
+=======
+    val iosTargets = listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    )
+
+    iosTargets.forEach { iosTarget ->
+        val nuvioEngineSlice = if (iosTarget.name == "iosArm64") {
+            "ios-arm64"
+        } else {
+            "ios-arm64_x86_64-simulator"
+        }
+        val nuvioEngineSliceDirectory = nuvioEngineAppleFramework.resolve(nuvioEngineSlice)
+        val nuvioUsenetSliceDirectory = nuvioUsenetAppleFramework.resolve(nuvioEngineSlice)
+        iosTarget.compilations.getByName("main") {
+            cinterops {
+                create("commoncrypto") {
+                    defFile(project.file("src/nativeInterop/cinterop/commoncrypto.def"))
+                    compilerOpts("-I${project.projectDir}/src/nativeInterop/cinterop")
+                }
+                create("appicon") {
+                    defFile(project.file("src/nativeInterop/cinterop/appicon.def"))
+                    compilerOpts("-I${project.projectDir}/src/nativeInterop/cinterop")
+                }
+                if (iosDistribution == "full") {
+                    check(nuvioEngineSliceDirectory.resolve("libCNuvioEngine.a").isFile) {
+                        "Build the local Nuvio Engine Apple XCFramework before compiling iOS Full."
+                    }
+                    create("nuvioengine") {
+                        defFile(project.file("src/nativeInterop/cinterop/nuvioengine.def"))
+                        compilerOpts("-I${nuvioEngineSliceDirectory.resolve("Headers").absolutePath}")
+                        extraOpts("-libraryPath", nuvioEngineSliceDirectory.absolutePath)
+                    }
+                    check(nuvioUsenetSliceDirectory.resolve("libnuvio_usenet.a").isFile) {
+                        "Run scripts/prepare-ios-dependencies.sh for the Usenet engine XCFramework before compiling iOS Full."
+                    }
+                    create("nuviousenet") {
+                        defFile(project.file("src/nativeInterop/cinterop/nuviousenet.def"))
+                        compilerOpts("-I${nuvioUsenetSliceDirectory.resolve("Headers").absolutePath}")
+                        extraOpts("-libraryPath", nuvioUsenetSliceDirectory.absolutePath)
+                    }
+                }
+                configureEach {
+                    extraOpts("-Xccall-mode", "direct")
+                }
+            }
+
+            if (iosDistribution == "full") {
+                defaultSourceSet.kotlin.srcDir(fullCommonSourceDir)
+            }
+            defaultSourceSet.kotlin.srcDir(project.file(iosDistributionSourceDir))
+            defaultSourceSet.dependencies {
+                implementation(libs.ktor.client.darwin)
+                if (iosDistribution == "full") {
+                    implementation(libs.quickjs.kt)
+                    implementation(libs.ksoup)
+                }
+            }
+        }
+
+        iosTarget.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+            freeCompilerArgs += listOf("-Xbinary=bundleId=$iosFrameworkBundleId")
+            if (iosDistribution == "full") {
+                linkerOpts(
+                    "-lc++",
+                    "-lresolv",
+                    "-framework", "Security",
+                    "-framework", "SystemConfiguration",
+                    "-framework", "CoreFoundation",
+                )
+            }
+        }
+
+        if (iosTarget.name == "iosSimulatorArm64") {
+            val testEntitlements = project.file("src/iosTest/resources/keychain-test.entitlements")
+            iosTarget.binaries.withType<TestExecutable>().configureEach {
+                linkerOpts("-sectcreate", "__TEXT", "__entitlements", testEntitlements.absolutePath)
+                linkTaskProvider.configure { inputs.file(testEntitlements) }
+            }
+        }
+    }
+>>>>>>> NUVIO-1.1.0-beta.7
     
     sourceSets {
         val commonMain by getting {
