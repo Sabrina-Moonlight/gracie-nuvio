@@ -250,12 +250,19 @@ actual suspend fun httpPostJson(url: String, body: String): String =
 actual suspend fun httpGetTextWithHeaders(
     url: String,
     headers: Map<String, String>,
-): String =
-    executeTextRequest(
+): String {
+    // Gracie: subtitulos guardados con una descarga (file://); OkHttp no los abre.
+    if (url.startsWith("file:", ignoreCase = true)) {
+        return withContext(Dispatchers.IO) {
+            java.io.File(java.net.URI(url)).readText(Charsets.UTF_8)
+        }
+    }
+    return executeTextRequest(
         method = "GET",
         url = url,
         headers = mapOf("Accept" to "application/json") + headers,
     )
+}
 
 actual suspend fun httpPostJsonWithHeaders(
     url: String,

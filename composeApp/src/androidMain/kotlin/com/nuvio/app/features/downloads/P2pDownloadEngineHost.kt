@@ -143,6 +143,26 @@ internal object P2pDownloadEngineHost {
         Log.i(TAG, "engine shut down")
     }
 
+    /**
+     * Gracie: borra de verdad lo que el motor de descargas guardo en disco (piezas del torrent y su
+     * estado). Antes, al borrar una descarga el archivo se iba pero la cache del torrent seguia: al
+     * volver a descargar salia "instantaneo" y el espacio no se liberaba. Espera su turno en la cola
+     * del motor, lo apaga y borra sus dos carpetas (la proxima descarga lo crea limpio).
+     */
+    fun clearDiskCache(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            mutex.withLock {
+                idleJob?.cancel()
+                idleJob = null
+                shutdownLocked()
+                runCatching { File(app.cacheDir, "nuvio-engine-downloads").deleteRecursively() }
+                runCatching { File(app.noBackupFilesDir, "nuvio-engine-downloads").deleteRecursively() }
+                Log.i(TAG, "download engine disk cache cleared")
+            }
+        }
+    }
+
     private fun scheduleIdleShutdownLocked() {
         idleJob?.cancel()
         idleJob = scope.launch {

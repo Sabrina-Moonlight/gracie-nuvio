@@ -37,6 +37,28 @@ internal actual suspend fun <T> autoSyncHttpGet(
     timeoutMs: Long?,
     block: suspend (AutoSyncHttpResponse) -> T,
 ): T {
+    // Gracie: los subtitulos guardados con una descarga son archivos locales; OkHttp no abre file://.
+    if (url.startsWith("file:", ignoreCase = true)) {
+        val file = withContext(Dispatchers.IO) { runCatching { java.io.File(java.net.URI(url)) }.getOrNull() }
+        if (file == null || !withContext(Dispatchers.IO) { file.isFile }) {
+            throw IOException("Local subtitle not found")
+        }
+        val input = withContext(Dispatchers.IO) { file.inputStream() }
+        return input.use { stream ->
+            withContext(Dispatchers.IO) { block(
+                AutoSyncHttpResponse(
+                    status = 200,
+                    statusText = "OK",
+                    finalUrl = url,
+                    headers = emptyMap(),
+                    body = object : AutoSyncHttpBody {
+                        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                            stream.read(buffer, offset, length)
+                    },
+                ),
+            ) }
+        }
+    }
     val requestBuilder = Request.Builder().url(url).get()
     headers.forEach { (name, value) -> requestBuilder.header(name, value) }
 

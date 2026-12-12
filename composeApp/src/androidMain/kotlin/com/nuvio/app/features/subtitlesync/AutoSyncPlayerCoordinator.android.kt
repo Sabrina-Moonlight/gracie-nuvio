@@ -201,6 +201,8 @@ internal class AutoSyncPlayerCoordinator(
             equivalentKeys = snapshot.appliedReference.equivalentKeys,
         )
         retryContext = snapshot.copy(rejectedReferenceKeys = rejectedKeys)
+        // Gracie: el audio ya no vigila este subtitulo; asi no retoca el resultado del reintento.
+        audioFallback.stop()
 
         val operationToken = ++retryOperationToken
         _retryState.value = AutoSyncRetryUiState(
@@ -389,7 +391,9 @@ internal class AutoSyncPlayerCoordinator(
         cancel()
         forgetLibassCopies()
         if (LiveTvPlaybackRegistry.isLiveTv(sourceUrl) ||
-            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
+            // Gracie: tambien videos descargados (file:), no solo enlaces http.
+            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true) ||
+                sourceUrl.startsWith("file:", true))) {
             fallbackAttach(url)
             return
         }
@@ -630,7 +634,10 @@ internal class AutoSyncPlayerCoordinator(
                 )
             }
 
-            audioFallback.disarm()
+            // Gracie: AutoSync a veces da por buena una referencia equivocada (falso positivo). Cuando
+            // aplico su resultado, el audio (voz) tambien lo comprueba y lo corrige si no encaja.
+            // Si el sincronizado por audio esta apagado en Ajustes, takeOver lo detecta y no hace nada.
+            if (applied) audioFallback.takeOver(chosenUrl, afterAutoSync = true) else audioFallback.disarm()
             if (!applied) {
                 restoreOriginalSubtitleIfSidecarFailed()
                 if (AutoSyncDebugLog.ENABLED) {

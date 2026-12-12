@@ -77,7 +77,16 @@ internal actual object DownloadsPlatformDownloader {
 
     actual fun removePartialFile(destinationFileName: String): Boolean {
         val scheduler = downloadScheduler ?: return false
+        val wasP2p = scheduler.store.get(destinationFileName)?.item?.isP2pDownload == true
         scheduler.remove(destinationFileName)
+        // Gracie: si era un torrent, tambien se borra la cache del motor (si no, volver a descargar
+        // sale "instantaneo"). Solo cuando ya no queda otro torrent descargando, para no frenarlo.
+        if (wasP2p) {
+            val otherP2pRunning = scheduler.store.transfers.value.values.any {
+                it.item.status == DownloadStatus.Downloading && it.item.isP2pDownload
+            }
+            if (!otherP2pRunning) appContext?.let { P2pDownloadEngineHost.clearDiskCache(it) }
+        }
         return true
     }
 

@@ -131,6 +131,10 @@ internal class AndroidDownloadScheduler(val context: Context) {
         store.remove(fileName)
         transfer?.let(::cancelScheduled)
         transfer?.let { DownloadsLiveStatusPlatform.removeNotification(it.item.id) }
+        // Gracie: se borra ya la parte descargada y los subtitulos guardados (antes solo en segundo
+        // plano, y si volvia a lanzarse una descarga justo despues, podia reanudar desde la parte vieja).
+        File(directory, "$fileName.part").delete()
+        runCatching { DownloadSubtitleStorage(File(directory, fileName).toURI().toString()).remove() }
         cleanupScope.launch {
             lock(fileName).withLock {
                 if (store.get(fileName) == null) {

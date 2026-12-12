@@ -133,7 +133,15 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         runtime.episodeStreamsRepoState = episodeStreamsRepoState
         runtime.metaUiState = metaUiState
         runtime.addonsUiState = addonsUiState
-        runtime.addonSubtitles = mergeStreamAndAddonSubtitles(addonSubtitles, runtime.externalSubtitles)
+        val savedSubtitleSources = remember(runtime.activeSourceUrl, runtime.externalSubtitles) {
+            com.nuvio.app.features.downloads.DownloadSubtitles.savedSourceUrls(runtime.activeSourceUrl)
+        }
+        val freshAddonSubtitles = if (savedSubtitleSources.isEmpty()) {
+            addonSubtitles
+        } else {
+            addonSubtitles.filterNot { it.url in savedSubtitleSources }
+        }
+        runtime.addonSubtitles = mergeStreamAndAddonSubtitles(freshAddonSubtitles, runtime.externalSubtitles)
         runtime.isLoadingAddonSubtitles = isLoadingAddonSubtitles
         runtime.horizontalSafePadding = horizontalSafePadding
         runtime.metrics = metrics

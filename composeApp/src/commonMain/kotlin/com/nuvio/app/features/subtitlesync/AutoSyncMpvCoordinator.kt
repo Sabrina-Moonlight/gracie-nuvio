@@ -139,7 +139,9 @@ internal class AutoSyncMpvCoordinator(
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
             platform.isLiveTv ||
-            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
+            // Gracie: tambien videos descargados (file:), no solo enlaces http.
+            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true) ||
+                sourceUrl.startsWith("file:", true))) {
             return
         }
 

@@ -119,6 +119,8 @@ internal class AudioSyncTracker(
 
     private var followRuns = 0
     private var pendingJump: SubtitleAudioAligner.Estimate? = null
+    /** Gracie: hay un posible salto visto una vez; falta una segunda medición que lo confirme. */
+    val hasPendingJump: Boolean get() = pendingJump != null
 
     sealed interface Outcome {
         data object NotEnoughEvidence : Outcome

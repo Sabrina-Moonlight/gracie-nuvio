@@ -88,6 +88,12 @@ internal object DownloadSubtitles {
         }
     }
 
+    /** Direcciones originales de los subtitulos ya guardados con la descarga (para no mostrarlos dos veces). */
+    fun savedSourceUrls(localVideoUri: String): Set<String> {
+        if (!localVideoUri.startsWith("file:")) return emptySet()
+        return readManifest(DownloadSubtitleStorage(localVideoUri)).tracks.map { it.sourceUrl }.toSet()
+    }
+
     private fun readManifest(storage: DownloadSubtitleStorage): SubtitleManifest =
         runCatching {
             storage.read("manifest.json")?.let { json.decodeFromString<SubtitleManifest>(it) }

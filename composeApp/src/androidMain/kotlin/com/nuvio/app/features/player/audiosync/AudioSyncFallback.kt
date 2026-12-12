@@ -149,17 +149,18 @@ internal class AudioSyncFallback(
         startTicker()
     }
 
-    /** AutoSync applied its own result: nothing is left for the audio to do. */
+    /** AutoSync could not apply a result: nothing is left for the audio to do. */
     fun disarm() {
         stop()
     }
 
     /**
+     * Gracie: also called after AutoSync applied its own result, so the audio confirms (or fixes) it.
      * AutoSync kept [url]'s original timing, shown by the sidecar: sync it to the audio instead.
      * Waits briefly for the sidecar's cues, as AutoSync does before applying its own result.
      * Returns false when the fallback is off, so AutoSync reports the failure itself.
      */
-    fun takeOver(url: String): Boolean {
+    fun takeOver(url: String, afterAutoSync: Boolean = false): Boolean {
         if (!AudioSyncSettings.fallbackEnabled.value || !controller.enabled) {
             disarm()
             return false
@@ -178,6 +179,7 @@ internal class AudioSyncFallback(
             appliedModel = null
             startTicker()
             SyncLog.i("AutoSync kept the original timing of $url; syncing it to the audio")
+            controller.rememberSalt = if (afterAutoSync) "a" else ""
             controller.startSession(url, cues)
         }
         return true
@@ -265,6 +267,7 @@ internal class AudioSyncFallback(
             appliedModel = null
             onSubtitleReplaced(url)
             // The new session adopts the mapping the switch was decided with.
+            controller.rememberSalt = ""
             controller.startSession(url, cues)
         }
     }

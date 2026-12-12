@@ -1004,7 +1004,14 @@ internal class AudioSubtitleSyncController(
     }
 
     /** Versioned: syncs saved by earlier builds could hold a 0.1% stretch found on too little audio. */
-    private fun rememberKey(subtitleKey: String): String = "v2:${sourceKey.hashCode()}:${subtitleKey.hashCode()}"
+    private fun rememberKey(subtitleKey: String): String = "v2$rememberSalt:${sourceKey.hashCode()}:${subtitleKey.hashCode()}"
+
+    /**
+     * Gracie: "a" cuando las lineas del subtitulo ya vienen retocadas por AutoSync (el audio solo lo confirma).
+     * Asi un ajuste recordado de cuando las lineas eran las originales no se aplica encima por error.
+     */
+    @Volatile
+    var rememberSalt: String = ""
 
     /** Stored as "fromMs,scale,shiftMs" per segment, separated by "|". */
     private fun remember(subtitleKey: String, synced: SubtitleSyncModel) {
@@ -1123,7 +1130,12 @@ internal class AudioSubtitleSyncController(
         val now = SystemClock.elapsedRealtime()
         val version = timeline.version
         // Check often while searching so an early estimate lands quickly; relax once confirmed.
-        val interval = if (current.tracker.model == null) SEARCH_INTERVAL_MS else ALIGN_INTERVAL_MS
+        // Gracie: con un posible salto pendiente se confirma enseguida (corte en negro a mitad del capitulo).
+        val interval = when {
+            current.tracker.model == null -> SEARCH_INTERVAL_MS
+            current.tracker.hasPendingJump -> PENDING_JUMP_INTERVAL_MS
+            else -> ALIGN_INTERVAL_MS
+        }
         if (current === lastAlignedSession && (version == lastAlignVersion || now - lastAlignAtMs < interval)) {
             return
         }
@@ -1224,7 +1236,8 @@ internal class AudioSubtitleSyncController(
 
     companion object {
         private const val MIN_TRACK_CUES = 20
-        private const val ALIGN_INTERVAL_MS = 8_000L
+        private const val ALIGN_INTERVAL_MS = 4_000L // Gracie: antes 8 s
+        private const val PENDING_JUMP_INTERVAL_MS = 1_500L
         private const val SEARCH_INTERVAL_MS = 3_000L
         private const val DIAGNOSTICS_INTERVAL_MS = 1_000L
         private const val PREFERENCES = "nuvio_audio_sync"
@@ -1276,7 +1289,7 @@ internal class AudioSubtitleSyncController(
             if (words.size < 50) return false
             return words.count { it in englishStopWords } >= words.size * 0.15
         }
-        private const val FULL_ANALYSIS_AFTER_LOCK_MS = 10 * 60_000L
+        private const val FULL_ANALYSIS_AFTER_LOCK_MS = 45 * 60_000L // Gracie: antes 10 min
         private const val DUTY_WINDOW_US = 60_000_000L
         private const val DUTY_CYCLE = 3L
 

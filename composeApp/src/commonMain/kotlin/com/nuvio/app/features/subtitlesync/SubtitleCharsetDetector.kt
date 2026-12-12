@@ -84,6 +84,12 @@ internal object SubtitleCharsetDetector {
             return repairDoubleEncodedUtf8IfNeeded(utf8, languageHint)
         }
 
+        // Archivo que es UTF-8 con algun byte suelto roto: se lee como UTF-8 (lo malo queda como U+FFFD)
+        // en vez de adivinar otra codificacion y llenar el texto de simbolos raros.
+        if (isMostlyUtf8(bytes, offset, length)) {
+            return repairDoubleEncodedUtf8IfNeeded(bytes.decodeToString(offset, offset + length), languageHint)
+        }
+
         val hintedCharset = resolveCharsetFromLanguageHint(bytes, offset, length, languageHint)
         val charset = hintedCharset ?: detectUniversalCharset(bytes, offset, length)
         val decoded = decodeWith(bytes, offset, length, charset)
@@ -175,7 +181,10 @@ internal object SubtitleCharsetDetector {
                 lang == "fin" || lang == "fi" || lang.startsWith("finnish") ||
                 lang == "cat" || lang == "ca" || lang.startsWith("catalan") ||
                 lang == "glg" || lang == "gl" || lang.startsWith("galician") ||
-                lang == "eus" || lang == "baq" || lang == "eu" || lang.startsWith("basque") -> CHARSET_WIN1252
+                lang == "eus" || lang == "baq" || lang == "eu" || lang.startsWith("basque") ||
+                lang.startsWith("espa") || lang.startsWith("castel") || lang.startsWith("latin") ||
+                lang.startsWith("portugu") || lang.startsWith("fran") || lang.startsWith("deutsch") ||
+                lang.startsWith("ital") -> CHARSET_WIN1252
             lang == "tha" || lang == "th" || lang.startsWith("thai") -> CHARSET_WIN874
             lang == "vie" || lang == "vi" || lang.startsWith("vietnamese") -> CHARSET_WIN1258
             lang == "pol" || lang == "pl" || lang == "ces" || lang == "cs" || lang == "cze" || lang == "hun" ||
@@ -209,6 +218,32 @@ internal object SubtitleCharsetDetector {
             if (b == 0xCF || b == 0xC1 || b == 0xC5 || b == 0xC9 || b == 0xD5 || b == 0xDF) koi8Vowels++
         }
         return koi8Vowels > russianVowels && koi8Vowels >= 3
+    }
+
+    /** True si hay varias secuencias UTF-8 validas y los bytes altos invalidos son menos del 5 %. */
+    private fun isMostlyUtf8(bytes: ByteArray, offset: Int, length: Int): Boolean {
+        var i = offset
+        val end = offset + length
+        var valid = 0
+        var invalid = 0
+        while (i < end) {
+            val b1 = bytes[i].toInt() and 0xFF
+            if (b1 <= 0x7F) { i++; continue }
+            val extra = when (b1) {
+                in 0xC2..0xDF -> 1
+                in 0xE0..0xEF -> 2
+                in 0xF0..0xF4 -> 3
+                else -> -1
+            }
+            var ok = extra > 0 && i + extra < end
+            if (ok) {
+                for (k in 1..extra) {
+                    if ((bytes[i + k].toInt() and 0xC0) != 0x80) { ok = false; break }
+                }
+            }
+            if (ok) { valid++; i += extra + 1 } else { invalid++; i++ }
+        }
+        return valid >= 3 && invalid * 20 <= valid
     }
 
     private fun isFastValidUtf8(bytes: ByteArray, offset: Int, length: Int): Boolean {
@@ -332,7 +367,7 @@ internal object SubtitleCharsetDetector {
             }
             if (turkishScore >= 2 && turkishScore > ceScore) return CHARSET_WIN1254
             if (ceScore >= 2 && ceScore >= vietnameseScore) return CHARSET_WIN1250
-            if (vietnameseScore >= 2) return CHARSET_WIN1258
+            if (vietnameseScore >= 10 && vietnameseScore * 3 >= nonAscii) return CHARSET_WIN1258
             return CHARSET_WIN1252
         }
 
@@ -396,7 +431,7 @@ internal object SubtitleCharsetDetector {
         }
         if (turkishScore > ceScore && turkishScore > 0) return CHARSET_WIN1254
         if (ceScore > 0 && ceScore >= vietnameseScore) return CHARSET_WIN1250
-        if (vietnameseScore >= 2) return CHARSET_WIN1258
+        if (vietnameseScore >= 10 && vietnameseScore * 3 >= nonAscii) return CHARSET_WIN1258
 
         return CHARSET_WIN1252
     }
