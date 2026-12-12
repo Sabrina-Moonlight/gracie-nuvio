@@ -7,6 +7,7 @@ name: Sort Uploads
 #    y los que ya existen se PISAN con la versión del ZIP (se salta .github/workflows, que GitHub no deja tocar a un robot).
 #    Dentro del ZIP puede ir un ROUTES.txt (Nombre.ext = ruta/completa/Nombre.ext) y un DELETE.txt.
 # Si hay un "0-sort-uploads/DELETE.txt" (una ruta por línea), borra esos archivos del repositorio.
+# LISTAS: los .md de lista/plan/reglas (…lista….md, PLAN….md, claude.md, grok.md) se omiten siempre, sin frenar nada.
 # LIMPIEZA: todo lo que se suba a "0-sort-uploads" y no tenga camino a colocarse (un .md de lista, un ZIP roto,
 #    una carpeta, un archivo cuyo nombre no existe en el proyecto...) se ELIMINA y el workflow sigue. En
 #    "0-sort-uploads" solo queda PLACEHOLDER.md. Lo único que aún frena es un archivo suelto cuyo nombre está
@@ -56,6 +57,14 @@ jobs:
           descartados=0
           : > /tmp/informe.md
 
+          # Listas / planes / reglas (.md) que se suben junto a los ZIP: se omiten y nunca frenan el proceso
+          es_lista() {
+            case "$1" in
+              *[Ll]ista*.md|*LISTA*.md|PLAN*.md|plan*.md|claude.md|grok.md|*-claude.md) return 0;;
+            esac
+            return 1
+          }
+
           # Borra los archivos listados en un DELETE.txt (una ruta por línea; # = comentario)
           borrar_lista() {
             while IFS= read -r linea || [ -n "$linea" ]; do
@@ -103,6 +112,10 @@ jobs:
             while IFS= read -r -d '' rel; do
               rel=${rel#./}
               case "$rel" in ROUTES.txt|DELETE.txt|NOTICE|LICENSE|*.keystore|*.jks|"$INBOX"/*|.git/*|.github/*) continue;; esac
+              if es_lista "$(basename "$rel")"; then
+                echo "- \`$rel\` (en \`$zname\`): lista/regla .md, omitida." >> /tmp/informe.md
+                continue
+              fi
               dest=""
               case "$rel" in
                 */*) dest="$rel" ;;
@@ -157,6 +170,10 @@ jobs:
             [ -f "$f" ] || continue
             name=$(basename "$f")
             case "$name" in PLACEHOLDER.md|ROUTES.txt|DELETE.txt|*.zip) continue;; esac
+            if es_lista "$name"; then
+              echo "- \`$name\`: lista/regla .md, omitida y eliminada." >> /tmp/informe.md
+              rm -f "$f"; descartados=$((descartados+1)); continue
+            fi
 
             dest=""
             # 1) Ruta indicada a mano en ROUTES.txt (formato: Nombre.kt = ruta/completa/Nombre.kt)
@@ -171,6 +188,9 @@ jobs:
                 dest="${matches#./}"
               elif [ "$count" -eq 0 ]; then
                 echo "- \`$name\`: sin destino en el proyecto. Eliminado." >> /tmp/informe.md
+                rm -f "$f"; descartados=$((descartados+1)); continue
+              elif case "$name" in *.md) true;; *) false;; esac; then
+                echo "- \`$name\`: .md con nombre repetido en el proyecto, no se coloca. Eliminado." >> /tmp/informe.md
                 rm -f "$f"; descartados=$((descartados+1)); continue
               else
                 echo "- \`$name\`: hay $count archivos con ese nombre y no sé cuál es. Añade su ruta a \`0-sort-uploads/ROUTES.txt\`. Opciones:" >> /tmp/informe.md

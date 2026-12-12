@@ -8,7 +8,7 @@ name: Update Nuvio
 #  - archivos solo tuyos      -> no se tocan
 #  - lo que tú quitaste (iPhone, escritorio, scripts, idiomas) -> no se vuelve a traer
 # Todo se guarda en la rama actualizacion-<version>. main no cambia hasta que tú la fusiones.
-# No toca: .github, 0-sort-uploads, gracie-nuvio, claude.md, ambos.md, grok.md, AGENTS.md, LICENSE, llaves de firma.
+# No toca: .github, 0-sort-uploads, gracie-nuvio, Version.xcconfig (version de Gracie), iconos ic_launcher*, claude.md, ambos.md, grok.md, AGENTS.md, LICENSE, llaves de firma.
 # AUTOMÁTICO: no hace falta escribir nada. Busca solo la última versión de Nuvio (incluye pre-release),
 # la compara con BASE-NUVIO.txt y, si hay una nueva, mezcla y ABRE EL PULL REQUEST.
 # Si no hay versión nueva, o ya existe su rama, no hace nada. Corre solo una vez al día,
@@ -117,11 +117,14 @@ jobs:
           STATE = os.environ.get("STATE_FILE", "/tmp/estado.txt")
 
           SKIP_PREFIX = (".git/", ".github/", "0-sort-uploads/", "gracie-nuvio/")
-          SKIP_EXACT = {"AGENTS.md", "claude.md", "ambos.md", "grok.md", "BASE-NUVIO.txt", "LICENSE"}
+          SKIP_EXACT = {"AGENTS.md", "claude.md", "ambos.md", "grok.md", "BASE-NUVIO.txt", "LICENSE", "iosApp/Configuration/Version.xcconfig"}
 
           def skip(rel):
               if rel.startswith(SKIP_PREFIX) or rel in SKIP_EXACT: return True
               if rel.endswith((".keystore", ".jks")): return True
+              # Version de Gracie (2.0.0) e iconos de Gracie: Nuvio no los pisa
+              if rel.startswith("composeApp/src/androidMain/res/mipmap") and "/ic_launcher" in rel: return True
+              if rel in ("composeApp/src/androidMain/res/values/gracie_icon_colors.xml",): return True
               if "/" not in rel and rel.endswith(".zip"): return True
               return False
 
