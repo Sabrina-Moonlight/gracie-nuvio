@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.autosync_toast_audio_unconfirmed
 import nuvio.composeapp.generated.resources.player_audio_sync_adjusted
 import nuvio.composeapp.generated.resources.player_audio_sync_estimated
 import nuvio.composeapp.generated.resources.player_audio_sync_live_only
@@ -84,6 +85,8 @@ internal class AudioSyncFallback(
     private var appliedModel: SubtitleSyncModel? = null
     private var ticker: Job? = null
     private var takeOverJob: Job? = null
+    private var unconfirmedJob: Job? = null
+    @Volatile private var audioSpoke = false
 
     private val trackListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
@@ -154,6 +157,10 @@ internal class AudioSyncFallback(
         stop()
     }
 
+    /** Whether the audio can check a subtitle now (setting on and armed); [takeOver] needs it. */
+    val canTakeOver: Boolean
+        get() = AudioSyncSettings.fallbackEnabled.value && controller.enabled
+
     /**
      * Gracie: also called after AutoSync applied its own result, so the audio confirms (or fixes) it.
      * AutoSync kept [url]'s original timing, shown by the sidecar: sync it to the audio instead.
@@ -161,7 +168,7 @@ internal class AudioSyncFallback(
      * Returns false when the fallback is off, so AutoSync reports the failure itself.
      */
     fun takeOver(url: String, afterAutoSync: Boolean = false): Boolean {
-        if (!AudioSyncSettings.fallbackEnabled.value || !controller.enabled) {
+        if (!canTakeOver) {
             disarm()
             return false
         }
@@ -180,6 +187,8 @@ internal class AudioSyncFallback(
             startTicker()
             SyncLog.i("AutoSync kept the original timing of $url; syncing it to the audio")
             controller.rememberSalt = if (afterAutoSync) "a" else ""
+            audioSpoke = false
+            if (afterAutoSync) startUnconfirmedTimer(url)
             controller.startSession(url, cues)
         }
         return true
@@ -189,6 +198,8 @@ internal class AudioSyncFallback(
     fun stop() {
         takeOverJob?.cancel()
         takeOverJob = null
+        unconfirmedJob?.cancel()
+        unconfirmedJob = null
         ticker?.cancel()
         ticker = null
         target.getAndSet(null)?.let { previous ->
@@ -272,8 +283,32 @@ internal class AudioSyncFallback(
         }
     }
 
+    /**
+     * AutoSync already synced [url] and the audio is only confirming it. If the audio stays silent,
+     * the "checking" bubble must not just vanish: say AutoSync's timing stays, unconfirmed.
+     */
+    private fun startUnconfirmedTimer(url: String) {
+        unconfirmedJob?.cancel()
+        unconfirmedJob = scope.launch {
+            delay(UNCONFIRMED_AFTER_MS)
+            if (audioSpoke || target.get()?.url != url) return@launch
+            AutoSyncSyncedSubtitle.mark(url)
+            showAutoSyncMessage(
+                appContext,
+                AutoSyncBubbleKind.Success,
+                getString(Res.string.autosync_toast_audio_unconfirmed),
+            )
+        }
+    }
+
     /** Keeps the subtitle list's "Auto synced" chip in step with the audio sync's result. */
     private fun onStatus(status: AudioSyncStatus) {
+        // "Listening" shows nothing: the user still sees "checking". Any other status speaks for itself.
+        if (status != AudioSyncStatus.Listening) {
+            audioSpoke = true
+            unconfirmedJob?.cancel()
+            unconfirmedJob = null
+        }
         when (status) {
             is AudioSyncStatus.Synced, is AudioSyncStatus.Adjusted ->
                 target.get()?.let { AutoSyncSyncedSubtitle.mark(it.url) }
@@ -294,6 +329,7 @@ internal class AudioSyncFallback(
         private const val TICK_MS = 250L
         private const val CUES_WAIT_MS = 5_000L
         private const val CUES_POLL_MS = 50L
+        private const val UNCONFIRMED_AFTER_MS = 120_000L
 
         /** Registers settings persistence, the speech model and the log. Call once at app start. */
         fun initialize(context: Context) {

@@ -16,6 +16,7 @@ import com.nuvio.app.features.reshaped.livetv.LiveTvPlaybackRegistry
 import androidx.media3.datasource.DataSource
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.autosync_toast_analyzing
+import nuvio.composeapp.generated.resources.autosync_toast_checking_audio
 import nuvio.composeapp.generated.resources.autosync_toast_failed
 import nuvio.composeapp.generated.resources.autosync_toast_failed_audio_fallback
 import nuvio.composeapp.generated.resources.autosync_toast_failed_no_reference
@@ -636,9 +637,11 @@ internal class AutoSyncPlayerCoordinator(
 
             // Gracie: AutoSync a veces da por buena una referencia equivocada (falso positivo). Cuando
             // aplico su resultado, el audio (voz) tambien lo comprueba y lo corrige si no encaja.
-            // Si el sincronizado por audio esta apagado en Ajustes, takeOver lo detecta y no hace nada.
-            if (applied) audioFallback.takeOver(chosenUrl, afterAutoSync = true) else audioFallback.disarm()
+            // Si el sincronizado por audio esta apagado en Ajustes, no hace nada y el aviso verde sale ya.
+            // Si va a comprobarlo, el aviso verde no puede salir todavia: lo dira el audio al terminar.
+            val audioConfirming = applied && audioFallback.canTakeOver
             if (!applied) {
+                audioFallback.disarm()
                 restoreOriginalSubtitleIfSidecarFailed()
                 if (AutoSyncDebugLog.ENABLED) {
                     AutoSyncDebugLog.finishAndCopy(
@@ -677,7 +680,8 @@ internal class AutoSyncPlayerCoordinator(
 
             onSubtitleDelayChanged(0)
             appliedListener?.invoke(chosenUrl, 0)
-            AutoSyncSyncedSubtitle.mark(chosenUrl)
+            // Con el audio comprobando, la etiqueta "Auto synced" la pone el audio al confirmar.
+            if (!audioConfirming) AutoSyncSyncedSubtitle.mark(chosenUrl)
 
             AutoSyncDebugLog.info {
                 "AUTO APPLY V2 sidecar=true bufferPreserved=true " +
@@ -710,14 +714,21 @@ internal class AutoSyncPlayerCoordinator(
                 invalidateRetryContext()
             }
 
-            showToast(AutoSyncBubbleKind.Success) {
-                getString(
-                    when {
-                        chosenUrl != url -> Res.string.autosync_toast_synced_replaced
-                        withinToleranceMs != null -> Res.string.autosync_toast_in_sync
-                        else -> Res.string.autosync_toast_synced
-                    },
-                )
+            // El aviso se publica ANTES de lanzar el audio, para que el resultado del audio
+            // (p. ej. un ajuste recordado que confirma al instante) nunca quede pisado por este.
+            if (audioConfirming) {
+                showToast(AutoSyncBubbleKind.Working) { getString(Res.string.autosync_toast_checking_audio) }
+                audioFallback.takeOver(chosenUrl, afterAutoSync = true)
+            } else {
+                showToast(AutoSyncBubbleKind.Success) {
+                    getString(
+                        when {
+                            chosenUrl != url -> Res.string.autosync_toast_synced_replaced
+                            withinToleranceMs != null -> Res.string.autosync_toast_in_sync
+                            else -> Res.string.autosync_toast_synced
+                        },
+                    )
+                }
             }
             Log.i(
                 TAG,

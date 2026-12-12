@@ -6,5 +6,6 @@
     <string name="autosync_toast_in_sync">Auto Sync • Los subtítulos ya estaban sincronizados</string>
     <string name="autosync_toast_failed">Auto Sync • No se pudo sincronizar • no se cambió el tiempo de los subtítulos</string>
     <string name="autosync_toast_checking_audio">Auto Sync • Comprobando el tiempo con el audio…</string>
+    <string name="autosync_toast_audio_unconfirmed">Auto Sync • Subtítulos sincronizados • el audio no pudo confirmarlo</string>
     <string name="autosync_toast_failed_audio_fallback">Auto Sync • No se encontró coincidencia • sincronizando con el audio…</string>
 </resources>
