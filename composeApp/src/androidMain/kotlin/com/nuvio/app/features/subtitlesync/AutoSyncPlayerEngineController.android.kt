@@ -2,6 +2,7 @@ package com.nuvio.app.features.subtitlesync
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,14 @@ internal fun rememberAutoSyncCoordinator(
             onSubtitleDelayChanged = onSubtitleDelayChanged,
             sourceAudioUrl = sourceAudioUrl,
             dataSourceFactory = dataSourceFactory,
+        )
+    }
+    // Gracie: subtitles saved with a downloaded chapter (file:) are English references for the voice, offline.
+    LaunchedEffect(coordinator, externalSubtitles) {
+        coordinator.setLocalReferences(
+            externalSubtitles
+                .filter { it.url.startsWith("file:", ignoreCase = true) }
+                .map { Triple(it.url, it.language, it.name) },
         )
     }
     DisposableEffect(coordinator) {

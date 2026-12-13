@@ -180,6 +180,8 @@ internal class AudioSubtitleSyncController(
         val uri: Uri,
         val dataSourceFactory: DataSource.Factory,
         val extractorsFactory: ExtractorsFactory,
+        /** Gracie: a file on the device (downloaded chapter): reading it uses no network. */
+        val local: Boolean = false,
     )
 
     @Volatile
@@ -404,13 +406,15 @@ internal class AudioSubtitleSyncController(
     ) {
         val uri = runCatching { Uri.parse(url) }.getOrNull()
         val path = uri?.path.orEmpty().lowercase()
+        // Gracie: downloaded chapters (file:) and local content: URIs can be sampled across the film too.
+        val local = uri?.scheme.equals("file", ignoreCase = true) || uri?.scheme.equals("content", ignoreCase = true)
         val unavailable = when {
             localEngine -> "not used for torrent streams (would slow playback)"
-            uri == null || (uri.scheme != "http" && uri.scheme != "https") -> "not available for this stream"
+            uri == null || (!local && uri.scheme != "http" && uri.scheme != "https") -> "not available for this stream"
             path.endsWith(".m3u8") || path.endsWith(".mpd") -> "not available for playlist streams"
             else -> null
         }
-        spotSource = if (unavailable == null) SpotSource(forSourceKey, uri!!, dataSourceFactory, extractorsFactory) else null
+        spotSource = if (unavailable == null) SpotSource(forSourceKey, uri!!, dataSourceFactory, extractorsFactory, local) else null
         spotUnavailable = unavailable?.let { forSourceKey to it }
     }
 
@@ -426,7 +430,8 @@ internal class AudioSubtitleSyncController(
         if (mediaDurationMs < MIN_SAMPLED_FILM_MS) return
         if (timeline.knownFrameCount() < SAMPLE_AFTER_FRAMES) return
         if (!spotSamplingStarted.compareAndSet(false, true)) return
-        if (!samplingOnMobileData && !AsrModel.isUnmetered(appContext)) {
+        // Gracie: a file on the device uses no network, so mobile data does not matter.
+        if (!source.local && !samplingOnMobileData && !AsrModel.isUnmetered(appContext)) {
             SyncLog.i("not sampling audio across the film on a metered network")
             spotStatus = "off on mobile data (can be enabled in Settings › Playback)"
             spotDeclinedOnMobileData = true
@@ -471,7 +476,7 @@ internal class AudioSubtitleSyncController(
             val startedAt = SystemClock.elapsedRealtime()
             // On mobile data the target is also the cap; on other networks a high-bitrate file may
             // use more so each spot still holds whole sentences.
-            val maxBytes = if (AsrModel.isUnmetered(appContext)) MAX_SPOT_BYTES else TARGET_SPOT_BYTES
+            val maxBytes = if (source.local || AsrModel.isUnmetered(appContext)) MAX_SPOT_BYTES else TARGET_SPOT_BYTES
             val sampler = AudioSpotSampler(source.uri, source.dataSourceFactory, TARGET_SPOT_BYTES, maxBytes, MIN_SPOT_AUDIO_MS)
             val result = sampler.run(
                 spotsMs = spots,
@@ -742,7 +747,20 @@ internal class AudioSubtitleSyncController(
     }
 
     private fun englishCandidates(): List<ReferenceCandidate> =
-        (candidates.filter { isEnglish(it.language) } + fallbackCandidates).distinctBy { it.url }
+        (candidates.filter { isEnglish(it.language) } + localReferences.filter { isEnglish(it.language) } + fallbackCandidates)
+            .distinctBy { it.url }
+
+    /**
+     * Gracie: subtitles saved with a downloaded chapter (file:). Only used as English references for the
+     * recognition (no internet needed); they are never offered as alternatives to switch to.
+     */
+    @Volatile
+    private var localReferences: List<ReferenceCandidate> = emptyList()
+
+    fun setLocalReferences(list: List<ReferenceCandidate>) {
+        localReferences = list
+        if (enabled) englishCandidates().take(PREFETCH_REFERENCES).forEach { fetchReference(it, onReady = null) }
+    }
 
     @Volatile
     private var contentKey: String? = null
@@ -851,6 +869,7 @@ internal class AudioSubtitleSyncController(
         // (it is if the audio track changes to English, see [onAudioTrackSelected]).
         if (!audioIsForeign()) ensureRecognizer()
         val english = isEnglish(candidates.firstOrNull { it.url == current.key }?.language) ||
+            isEnglish(localReferences.firstOrNull { it.url == current.key }?.language) ||
             looksEnglish(current.dialogue)
         if (english) {
             referenceStatus = "not needed (subtitle is English)"
@@ -858,7 +877,7 @@ internal class AudioSubtitleSyncController(
             return
         }
         engine.startSession(current.track, emptyList())
-        val references = englishCandidates().take(MAX_REFERENCES)
+        val references = englishCandidates().filter { it.url != current.key }.take(MAX_REFERENCES)
         if (references.isEmpty()) {
             if (fallbackState == FallbackState.Loading) {
                 referenceStatus = "looking up English subtitles…"
@@ -876,7 +895,7 @@ internal class AudioSubtitleSyncController(
     }
 
     private fun bridgeReferences(current: Session, engine: AsrSyncEngine) {
-        val references = englishCandidates().take(MAX_REFERENCES)
+        val references = englishCandidates().filter { it.url != current.key }.take(MAX_REFERENCES)
         if (references.isEmpty()) {
             referenceStatus = "none available"
             problem = "No English subtitle found for this title, using speech detection (slower)"

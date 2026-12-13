@@ -744,6 +744,9 @@ private fun ExoPlayerSurface(
         secondaryPreferredSubtitleLanguage = playerSettings.secondaryPreferredSubtitleLanguage,
         onMimeTypeSelected = { selectedExternalSubtitleMimeType = it },
         onSubtitleDelayChanged = { subtitleDelayMs = it },
+        // Gracie: only a chapter stored on the device is sampled across its length by the audio sync
+        // (streams stay as they were).
+        dataSourceFactory = dataSourceFactory.takeIf { isLocalFileSource },
     )
 
     fun syncPlayerViewKeepScreenOn() {

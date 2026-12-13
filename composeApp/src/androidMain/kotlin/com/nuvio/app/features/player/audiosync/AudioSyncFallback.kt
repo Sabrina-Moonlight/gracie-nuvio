@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.autosync_toast_audio_unconfirmed
+import nuvio.composeapp.generated.resources.autosync_toast_failed
 import nuvio.composeapp.generated.resources.player_audio_sync_adjusted
 import nuvio.composeapp.generated.resources.player_audio_sync_estimated
 import nuvio.composeapp.generated.resources.player_audio_sync_live_only
@@ -131,6 +132,15 @@ internal class AudioSyncFallback(
         if (armed) controller.setReferenceSubtitles(this.candidates)
     }
 
+    /** Gracie: subtitles saved with a downloaded chapter; the English ones serve as references offline. */
+    fun setLocalReferences(list: List<Triple<String, String, String?>>) {
+        controller.setLocalReferences(
+            list.map { (url, language, name) ->
+                AudioSubtitleSyncController.ReferenceCandidate(url = url, language = language, headers = emptyMap(), label = name.orEmpty())
+            },
+        )
+    }
+
     /** The title being played, to look up English references beyond the addons' own. */
     fun setContent(type: String, videoId: String) {
         content = type to videoId
@@ -188,7 +198,8 @@ internal class AudioSyncFallback(
             SyncLog.i("AutoSync kept the original timing of $url; syncing it to the audio")
             controller.rememberSalt = if (afterAutoSync) "a" else ""
             audioSpoke = false
-            if (afterAutoSync) startUnconfirmedTimer(url)
+            // Gracie: tambien sin resultado previo de AutoSync (voz directa): la burbuja no puede quedar girando.
+            startUnconfirmedTimer(url, afterAutoSync)
             controller.startSession(url, cues)
         }
         return true
@@ -287,17 +298,27 @@ internal class AudioSyncFallback(
      * AutoSync already synced [url] and the audio is only confirming it. If the audio stays silent,
      * the "checking" bubble must not just vanish: say AutoSync's timing stays, unconfirmed.
      */
-    private fun startUnconfirmedTimer(url: String) {
+    private fun startUnconfirmedTimer(url: String, afterAutoSync: Boolean) {
         unconfirmedJob?.cancel()
         unconfirmedJob = scope.launch {
             delay(UNCONFIRMED_AFTER_MS)
             if (audioSpoke || target.get()?.url != url) return@launch
-            AutoSyncSyncedSubtitle.mark(url)
-            showAutoSyncMessage(
-                appContext,
-                AutoSyncBubbleKind.Success,
-                getString(Res.string.autosync_toast_audio_unconfirmed),
-            )
+            if (afterAutoSync) {
+                AutoSyncSyncedSubtitle.mark(url)
+                showAutoSyncMessage(
+                    appContext,
+                    AutoSyncBubbleKind.Success,
+                    getString(Res.string.autosync_toast_audio_unconfirmed),
+                )
+            } else {
+                // Gracie: el audio no pudo comprobar nada y no hay resultado de AutoSync: el subtitulo sigue
+                // con su tiempo original. Si el audio logra algo despues, su aviso reemplaza a este.
+                showAutoSyncMessage(
+                    appContext,
+                    AutoSyncBubbleKind.Failure,
+                    getString(Res.string.autosync_toast_failed),
+                )
+            }
         }
     }
 

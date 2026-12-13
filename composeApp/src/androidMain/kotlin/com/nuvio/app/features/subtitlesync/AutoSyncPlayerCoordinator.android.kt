@@ -103,7 +103,13 @@ internal class AutoSyncPlayerCoordinator(
         // now so it overlaps player startup instead of beginning when a subtitle is selected.
         AutoSyncPreferencesRepository.ensureLoaded()
         // Live TV channels have no embedded index, and a second connection can get the stream refused.
-        if (AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value && !LiveTvPlaybackRegistry.isLiveTv(sourceUrl)) {
+        // Gracie: con el sincronizado por audio activo la comparacion con subtitulos del video ya no
+        // se usa, asi que no se descarga ese indice (si se apaga el audio, se carga cuando haga falta).
+        if (
+            AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value &&
+            !LiveTvPlaybackRegistry.isLiveTv(sourceUrl) &&
+            !audioFallback.canTakeOver
+        ) {
             EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
         }
     }
@@ -117,6 +123,8 @@ internal class AutoSyncPlayerCoordinator(
     }
 
     fun setContent(type: String, videoId: String) = audioFallback.setContent(type, videoId)
+
+    fun setLocalReferences(list: List<Triple<String, String, String?>>) = audioFallback.setLocalReferences(list)
 
     fun setAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
@@ -480,6 +488,28 @@ internal class AutoSyncPlayerCoordinator(
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
+
+        // Gracie: con el sincronizado por audio activo, la voz va directo. No se busca ni se compara
+        // con otros subtitulos (tardaba mucho y casi siempre fallaba). Con el audio apagado en Ajustes
+        // sigue el camino de siempre (comparar subtitulos).
+        if (audioFallback.canTakeOver) {
+            showToast(AutoSyncBubbleKind.Working) { getString(Res.string.autosync_toast_checking_audio) }
+            job = scope.launch {
+                // El mismo texto que ya baja el sidecar; null si fallo o se cancelo.
+                val body = selectedSubtitleBodyDeferred.await()
+                currentCoroutineContext().ensureActive()
+                val audioTakesOver =
+                    body != null &&
+                        sidecar.activeSidecarSubtitleKey == url &&
+                        audioFallback.takeOver(url)
+                if (!audioTakesOver) {
+                    audioFallback.disarm()
+                    restoreOriginalSubtitleIfSidecarFailed()
+                    showToast(AutoSyncBubbleKind.Failure) { getString(Res.string.autosync_toast_failed) }
+                }
+            }
+            return
+        }
 
         job = scope.launch {
             var analysisOutcome: AutoSyncAnalysisOutcome? = null
