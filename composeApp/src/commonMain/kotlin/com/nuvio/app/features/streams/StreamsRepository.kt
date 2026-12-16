@@ -37,6 +37,7 @@ object StreamsRepository {
 
     private var activeJob: Job? = null
     private var activeRequestKey: String? = null
+    private var deferredBadges: DeferredStreamBadges? = null
 
     init {
         // A release that just failed for good, or played, is relabelled and moved in the list on screen.
@@ -107,11 +108,15 @@ object StreamsRepository {
             (currentState.groups.isNotEmpty() || currentState.emptyStateReason != null || currentState.isAnyLoading)
         ) {
             log.d { "Skipping stream reload for unchanged request type=$type id=$videoId" }
+            // Playback paused the badges of the streams shown; back on the list, they carry on.
+            deferredBadges?.resume()
             return
         }
 
         activeRequestKey = requestKey
         activeJob?.cancel()
+        deferredBadges?.cancel()
+        deferredBadges = null
         _uiState.value = StreamsUiState(requestToken = requestToken)
 
         PlayerSettingsRepository.ensureLoaded()
@@ -185,7 +190,7 @@ object StreamsRepository {
         }
 
         val isNativeServerRequest = ServerStreams.isNativeRequest(videoId)
-        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh)
+        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh, debridSettings)
         val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
         val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
         val pluginScrapers = if (AppFeaturePolicy.pluginsEnabled && !isNativeServerRequest) {
@@ -280,6 +285,14 @@ object StreamsRepository {
             autoPlayDecided = true,
             showDirectAutoPlayOverlay = isDirectAutoPlayFlow,
         )
+
+        val badges = DeferredStreamBadges(scope, streamBadgeRules) { matched ->
+            _uiState.update { current ->
+                val groups = StreamBadgePresentation.merge(current.groups, matched)
+                if (groups === current.groups) current else current.copy(groups = groups)
+            }
+        }
+        deferredBadges = badges
 
         activeJob = scope.launch {
             val pluginRemainingByAddonId = pluginProviderGroups
@@ -391,11 +404,24 @@ object StreamsRepository {
             fun presentStreamGroup(group: AddonStreamGroup): AddonStreamGroup {
                 // Results held from earlier predate releases tried since: label and arrange them again.
                 val arrangedGroup = UsenetPlayback.arrangeOutcomes(group)
+<<<<<<< GRACIE
                 val badgeGroup = StreamBadgePresentation.apply(
                     groups = listOf(arrangedGroup),
                     rules = streamBadgeRules,
                 ).firstOrNull() ?: arrangedGroup
                 val presentedGroup = DebridStreamPresentation.apply(
+||||||| NUVIO-1.1.0-beta.7
+                val badgeGroup = StreamBadgePresentation.apply(
+                    groups = listOf(arrangedGroup),
+                    rules = streamBadgeRules,
+                ).firstOrNull() ?: arrangedGroup
+                return DebridStreamPresentation.apply(
+=======
+                val badgeGroup = badges.present(arrangedGroup) { stream ->
+                    DebridStreamPresentation.rendersBadges(stream, debridSettings)
+                }
+                return DebridStreamPresentation.apply(
+>>>>>>> NUVIO-1.1.0-beta.9
                     groups = listOf(badgeGroup),
                     settings = debridSettings,
                 ).firstOrNull() ?: badgeGroup
@@ -598,6 +624,8 @@ object StreamsRepository {
         PluginRepository.setLocalPluginSearchPaused(true)
         activeJob?.cancel()
         activeJob = null
+        // This hands over to playback: badges wait so they don't slow its start.
+        deferredBadges?.pause()
         _uiState.update { current ->
             if (!current.isAnyLoading && current.groups.none { it.isLoading }) {
                 current
@@ -622,6 +650,8 @@ object StreamsRepository {
         PluginRepository.setLocalPluginSearchPaused(true)
         activeJob?.cancel()
         activeJob = null
+        deferredBadges?.cancel()
+        deferredBadges = null
         activeRequestKey = null
         _uiState.value = StreamsUiState()
     }

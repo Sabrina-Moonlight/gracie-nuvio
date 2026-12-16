@@ -1,8 +1,14 @@
 package com.nuvio.app.features.downloads
 
+<<<<<<< GRACIE
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.buildP2pMagnetUri
+||||||| NUVIO-1.1.0-beta.7
+=======
+import com.nuvio.app.features.p2p.P2pSettingsRepository
+import com.nuvio.app.features.p2p.buildP2pMagnetUri
+>>>>>>> NUVIO-1.1.0-beta.9
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
@@ -149,8 +155,15 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         ensureLoaded()
 
+<<<<<<< GRACIE
         val httpUrl = stream.playableDirectUrl
+||||||| NUVIO-1.1.0-beta.7
+        val sourceUrl = stream.playableDirectUrl
+=======
+        val directUrl = stream.playableDirectUrl
+>>>>>>> NUVIO-1.1.0-beta.9
             ?.trim()
+<<<<<<< GRACIE
             ?.takeIf { it.isNotBlank() && it.isSupportedHttpDownloadUrl() }
 
         val p2pHash = stream.p2pInfoHash?.trim()?.takeIf { it.isNotBlank() }
@@ -169,15 +182,48 @@ object DownloadsRepository {
             }
             else -> null
         } ?: return DownloadEnqueueResult.MissingUrl
+||||||| NUVIO-1.1.0-beta.7
+            ?.takeIf { it.isNotBlank() }
+            ?: return DownloadEnqueueResult.MissingUrl
+=======
+            ?.takeIf { it.isNotBlank() }
+        val torrentSource = if (directUrl == null) {
+            val infoHash = stream.p2pInfoHash ?: return DownloadEnqueueResult.MissingUrl
+            if (!P2pSettingsRepository.isVisible) {
+                return DownloadEnqueueResult.UnsupportedFormat
+            }
+            P2pSettingsRepository.ensureLoaded()
+            if (!P2pSettingsRepository.uiState.value.p2pEnabled) {
+                return DownloadEnqueueResult.P2pDisabled
+            }
+            DownloadTorrentSource(
+                infoHash = infoHash,
+                fileIdx = stream.p2pFileIdx,
+                filename = stream.behaviorHints.filename,
+                trackers = stream.p2pTrackers,
+            )
+        } else {
+            null
+        }
+        val sourceUrl = directUrl
+            ?: torrentSource?.let { buildP2pMagnetUri(it.infoHash, it.trackers) }
+            ?: return DownloadEnqueueResult.MissingUrl
+>>>>>>> NUVIO-1.1.0-beta.9
 
         if (httpUrl == null && !canUseP2p) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
         // A ClearKey file would be stored encrypted, with no keys to play it back.
+<<<<<<< GRACIE
         if (stream.behaviorHints.clearKeys != null) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
         if (httpUrl != null && !httpUrl.isSupportedHttpDownloadUrl()) {
+||||||| NUVIO-1.1.0-beta.7
+        if (!sourceUrl.isSupportedDownloadUrl() || stream.behaviorHints.clearKeys != null) {
+=======
+        if ((torrentSource == null && !sourceUrl.isSupportedDownloadUrl()) || stream.behaviorHints.clearKeys != null) {
+>>>>>>> NUVIO-1.1.0-beta.9
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
@@ -236,6 +282,7 @@ object DownloadsRepository {
             sourceUrl = sourceUrl,
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            torrentSource = torrentSource,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
