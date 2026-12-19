@@ -1,0 +1,38 @@
+# Lista — gracie-nuvio (v01)
+
+## Proyecto
+- App Android de streaming (Kotlin Multiplatform / Compose), fork de Nuvio. Versión base Nuvio: `1.1.0-beta.9` (`BASE-NUVIO.txt`).
+- Solo existen idiomas `values` (inglés) y `values-es`. Textos en `composeApp/src/commonMain/composeResources/`.
+- AutoSync: `composeApp/src/commonMain/kotlin/com/nuvio/app/features/subtitlesync/` (lógica) y `.../androidMain/.../subtitlesync/` (coordinador Android). Burbuja/píldora: `subtitlesync/bubble/AutoSyncBubbleToast.kt`.
+- Selección automática de subtítulos: `commonMain/.../features/player/PlayerScreenRuntimeTrackActions.kt` (`refreshTracks`, `restorePersistedTrackPreferenceIfNeeded`, `tryAutoSelectPreferredSubtitleFromAvailableTracks`), efectos en `PlayerScreenRuntimeEffects.kt`, enlace con AutoSync en `PlayerRuntimeAutoSync.kt`.
+- No hay compilador de Kotlin ni Gradle en mi entorno: la prueba real es el release.
+
+## Hecho
+- **v01 `gracie-nuvio-v01-fix-quitar-chulito.zip`**: quitado el carácter "✓" de los textos `autosync_toast_synced`, `autosync_label_synced`, `player_audio_sync_synced` y `player_audio_sync_synced_rate` (en `values` y `values-es`). Verificado: `grep "✓"` ya no encuentra nada en recursos; los 5 XML se parsean bien; ningún código ni test usa esos textos literales.
+
+## Pendiente (en este orden)
+1. **Parte 2 — Subtítulos automáticos en todos los capítulos** (ver Hallazgos A).
+2. **Parte 3 — Subtítulos salen 100–200 ms antes que el audio** (aún sin investigar; empezar por `AutoSyncPlayerCoordinator.android.kt`, `AutoSyncTimelineRetime.kt`, `AutoSyncTimelineTimeMapper.kt` y cómo se aplica `subtitleDelayMs` en `PlayerEngine.android.kt`; ver si la latencia de audio/ExoPlayer o el redondeo del desfase explica el adelanto constante).
+
+## Hallazgos
+**A. Por qué puede fallar la elección automática del idioma (leído, no modificado aún):**
+1. `restorePersistedTrackPreferenceIfNeeded` (rama ADDON) compara `autoFetchedAddonSubtitlesForKey != fetchKey`, pero el efecto que busca subtítulos guarda `"$fetchKey|p2p"` cuando el stream es torrent. Nunca coinciden → la función devuelve `false` para siempre → `refreshTracks` no llega a `tryAutoSelectPreferredSubtitleFromAvailableTracks`. Pasa solo si el contenido ya tiene un subtítulo de addon guardado y el stream es torrent. Arreglo mínimo: aceptar también `"$fetchKey|p2p"`.
+2. Sin red, esa clave nunca se pone y ocurre lo mismo (bloqueo en la misma línea).
+3. Un subtítulo guardado a mano para la serie manda sobre el idioma de Ajustes en todos los capítulos (`findPersistedAddonSubtitle` cae a "primero del mismo idioma"). Y el idioma de la última elección manual va primero (`PlayerRememberedSubtitleLanguage.kt`). Si ella eligió a mano otro idioma una vez, ese gana. Decidir con ella si quiere que Ajustes mande siempre.
+4. `matchesNormalizedLanguage` (`PlayerSubtitleMatching.kt`): si el ajuste es `es`, un subtítulo `es-419` (Latino) NO coincide, y viceversa. Si sus addons dan sobre todo "Latino" y el ajuste es "Español", no se elige nada. Confirmar qué opción tiene en Ajustes.
+5. `AutoSyncPlayerEngineController.selectSubtitleTrack/clear*` cancelan la corrida de AutoSync; `disableAutomaticSubtitleSelection()` llama `selectSubtitleTrack(-1)`. Si se ejecuta mientras AutoSync trabaja, se pierde el subtítulo. No confirmado que ocurra.
+6. `claimStartupRun` permite una sola corrida de AutoSync por reproducción; si falla, no hay segundo intento automático (queda el adjuntado sin sincronizar).
+- La gotita verde de la píldora dibuja su propio check animado (`drawDroplet`, `AutoSyncBubbleToast.kt`). NO se tocó: ella pidió quitar el chulo del texto.
+
+## Decisiones y suposiciones
+- Se interpretó "chulito del texto de la píldora" como el carácter ✓ de los textos (burbuja, chip del panel de subtítulos y aviso de AudioSync). No se quitó el ✓ de `PosterCustomizationSettingsPage.kt` (no es de AutoSync).
+- Número de entrega `v01` por defecto (ella no dio el anterior).
+
+## Verificación
+- Hecha: grep, parseo XML, `unzip -l`.
+- Falta que ella pruebe: ver abajo en "Para retomar".
+
+## Para retomar
+- Probar v01: sincronizar un subtítulo y mirar la píldora y el chip "Autosync" en el panel de subtítulos: no debe aparecer "✓" en el texto.
+- Siguiente paso exacto: pedirle a ella (1) qué idioma tiene en Ajustes de subtítulos (¿Español, Latino o Inglés?), (2) si el capítulo es torrent o enlace directo, (3) si ya había elegido un subtítulo a mano en esa serie. Con eso, aplicar Hallazgos A.1, A.2 y A.4 en `PlayerScreenRuntimeTrackActions.kt` y `PlayerSubtitleMatching.kt`, un cambio pequeño por entrega.
+- Trampas: `BASE-NUVIO.txt` y `ELIMINADO-GRACIE.md` (en `gracie-nuvio/`) existen; no devolver lo que Gracie quitó.
