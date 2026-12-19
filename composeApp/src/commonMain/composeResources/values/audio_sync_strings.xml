@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_audio_sync_model_downloading">Downloading speech recognition model (%1$s MB) for faster subtitle sync…</string>
-    <string name="player_audio_sync_model_needs_wifi">Connect to Wi-Fi once to download the %1$s MB speech model for faster subtitle sync</string>
-    <string name="player_audio_sync_live_only">No look-ahead for %1$s audio on this device, syncing from live audio (slower)</string>
-    <string name="player_audio_sync_withdrawn">Couldn't confirm subtitle sync, restored original timing</string>
-    <string name="player_audio_sync_estimated">Syncing subtitles</string>
-    <string name="player_audio_sync_synced">Subtitle sync confirmed</string>
-    <string name="player_audio_sync_synced_rate">Subtitle sync confirmed</string>
-    <string name="player_audio_sync_adjusted">Subtitle timing changed, re-synced (%1$s)</string>
+    <string name="player_audio_sync_model_downloading">Downloading speech model (%1$s MB)…</string>
+    <string name="player_audio_sync_model_needs_wifi">Connect to Wi-Fi to get the speech model (%1$s MB)</string>
+    <string name="player_audio_sync_live_only">%1$s audio: syncing live (slower)</string>
+    <string name="player_audio_sync_withdrawn">Not confirmed. Original timing restored</string>
+    <string name="player_audio_sync_estimated">Syncing…</string>
+    <string name="player_audio_sync_synced">Sync confirmed ✓</string>
+    <string name="player_audio_sync_synced_rate">Sync confirmed ✓</string>
+    <string name="player_audio_sync_adjusted">Re-synced (%1$s)</string>
     <string name="settings_playback_audio_sync_fallback">Sync to audio when AutoSync can't</string>
     <string name="settings_playback_audio_sync_fallback_description">When there are no embedded subtitles or the match is too weak, aligns the subtitle with the dialogue by listening to the audio</string>
     <string name="settings_playback_speech_model">Speech recognition model (%1$s MB)</string>

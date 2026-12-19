@@ -161,6 +161,27 @@ object DownloadsRepository {
             }
         val canUseP2p = p2pEnabled && !p2pHash.isNullOrBlank()
 
+        // Nuvio beta.9: avisos claros cuando el torrent no se puede descargar porque el P2P esta apagado.
+        if (httpUrl == null && !p2pHash.isNullOrBlank() && !canUseP2p) {
+            return if (!AppFeaturePolicy.p2pEnabled) {
+                DownloadEnqueueResult.UnsupportedFormat
+            } else {
+                DownloadEnqueueResult.P2pDisabled
+            }
+        }
+        // Se rellenan los dos modelos: el de Nuvio (torrentSource, que usa la pantalla de descargas)
+        // y el de Gracie (p2p*, que usa el motor compartido con tiempos de espera).
+        val torrentSource = if (httpUrl == null && canUseP2p) {
+            DownloadTorrentSource(
+                infoHash = p2pHash!!,
+                fileIdx = stream.p2pFileIdx,
+                filename = stream.behaviorHints.filename,
+                trackers = stream.p2pTrackers,
+            )
+        } else {
+            null
+        }
+
         val sourceUrl = when {
             httpUrl != null -> httpUrl
             canUseP2p -> {
@@ -236,6 +257,7 @@ object DownloadsRepository {
             sourceUrl = sourceUrl,
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            torrentSource = torrentSource,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,

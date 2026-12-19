@@ -76,7 +76,7 @@ object SubtitleFileCache {
         withContext(Dispatchers.IO) {
             val dir = cacheDir ?: return@withContext null
             val extension = guessExtension(input.url)
-            val filename = sanitizeFilename("${input.lang}_${input.name}.$extension")
+            val filename = sanitizeFilename("${input.lang}_${input.name}") + ".$extension"
             val file = File(dir, filename)
 
             try {
@@ -135,6 +135,6 @@ object SubtitleFileCache {
 
     private fun sanitizeFilename(name: String): String {
         return name.replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
-            .take(100) // Limit filename length
+            .take(90) // Limit filename length (the extension is added after, so it is never cut)
     }
 }

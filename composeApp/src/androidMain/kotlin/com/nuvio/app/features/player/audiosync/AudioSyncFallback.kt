@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.autosync_toast_audio_unconfirmed
 import nuvio.composeapp.generated.resources.autosync_toast_failed
+import nuvio.composeapp.generated.resources.autosync_toast_synced_replaced
 import nuvio.composeapp.generated.resources.player_audio_sync_adjusted
 import nuvio.composeapp.generated.resources.player_audio_sync_estimated
 import nuvio.composeapp.generated.resources.player_audio_sync_live_only
@@ -88,6 +89,8 @@ internal class AudioSyncFallback(
     private var takeOverJob: Job? = null
     private var unconfirmedJob: Job? = null
     @Volatile private var audioSpoke = false
+    /** Gracie: the audio just switched to a better subtitle; its "switched" bubble must not be replaced by "confirmed". */
+    @Volatile private var announcedSwitch = false
 
     private val trackListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
@@ -207,6 +210,7 @@ internal class AudioSyncFallback(
 
     /** The user moved to another subtitle or track, or AutoSync starts over. */
     fun stop() {
+        announcedSwitch = false
         takeOverJob?.cancel()
         takeOverJob = null
         unconfirmedJob?.cancel()
@@ -288,6 +292,13 @@ internal class AudioSyncFallback(
             target.set(Target(url, cues, generation))
             appliedModel = null
             onSubtitleReplaced(url)
+            // Gracie: antes el cambio era silencioso (solo salia en las estadisticas). Ahora avisa en la burbuja.
+            announcedSwitch = true
+            showAutoSyncMessage(
+                appContext,
+                AutoSyncBubbleKind.Success,
+                getString(Res.string.autosync_toast_synced_replaced),
+            )
             // The new session adopts the mapping the switch was decided with.
             controller.rememberSalt = ""
             controller.startSession(url, cues)
@@ -341,6 +352,11 @@ internal class AudioSyncFallback(
 
     private fun toast(status: AudioSyncStatus) {
         scope.launch {
+            // Gracie: right after switching subtitle, keep "switched" on screen instead of "confirmed".
+            if (announcedSwitch && (status is AudioSyncStatus.Synced || status is AudioSyncStatus.Adjusted)) {
+                announcedSwitch = false
+                return@launch
+            }
             val message = status.message() ?: return@launch
             showAutoSyncMessage(appContext, status.bubbleKind(), message)
         }

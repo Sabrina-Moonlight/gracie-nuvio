@@ -118,6 +118,20 @@ internal object AutoSyncTimelineRetimer {
     private const val GROUPED_REPLY_CONTEXT_GROUP_RADIUS = 2
     private const val GROUPED_REPLY_REFERENCE_NEIGHBOR_RADIUS = 2
 
+    // Linear drift correction: a matched alignment can still run slowly out of step (24 vs
+    // 23.976 fps, 25 vs 24, any fractional ratio). Anchors are the DP-matched groups.
+    private const val DRIFT_MIN_ANCHORS = 10
+    private const val DRIFT_MAX_ANCHORS = 320
+    private const val DRIFT_MIN_SPAN_MS = 120_000.0
+    private const val DRIFT_MIN_TOTAL_MS = 150.0
+    private const val DRIFT_INLIER_MS = 1_000.0
+    private const val DRIFT_MIN_INLIER_RATIO = 0.70
+    private const val DRIFT_MAX_FIT_P90_MS = 450.0
+    private const val DRIFT_FIT_IMPROVEMENT_RATIO = 0.80
+    private const val DRIFT_MIN_SEED_CHANGE_MS = 100.0
+    private const val DRIFT_MAX_COVERAGE_LOSS = 0.03
+    private const val DRIFT_MAX_COST_INCREASE = 0.15
+
     private val groupShapes = arrayOf(
         GroupShape(referenceCount = 1, targetCount = 1),
         GroupShape(referenceCount = 1, targetCount = 2),
@@ -292,9 +306,13 @@ internal object AutoSyncTimelineRetimer {
                 validationMs += elapsedMs(fastValidationMark)
                 if (validatedFast.confident) {
                     reportTimings("fast-delay")
-                    return validatedFast.withValidatedDelayOnlyCues(
+                    return finishDelayOnly(
+                        reference = reference,
                         target = target,
+                        finalized = validatedFast,
                         alignment = fastDelayOnly,
+                        referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+                        cancellationCheck = cancellationCheck,
                     )
                 }
             }
@@ -360,6 +378,13 @@ internal object AutoSyncTimelineRetimer {
                     (delayOnly?.stableSegmentMarginOverride == true),
         )
         if (finalized.confident && delayOnly == null) {
+            finalized = correctActivityDrift(
+                reference = reference,
+                target = target,
+                result = finalized,
+                referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+                cancellationCheck = cancellationCheck,
+            )
             finalized = refineGroupedReplyTiming(
                 reference = reference,
                 target = target,
@@ -371,9 +396,13 @@ internal object AutoSyncTimelineRetimer {
         validationMs += elapsedMs(validationMark)
         reportTimings(if (delayOnly != null) "delay-only" else "activity")
         return if (finalized.confident && delayOnly != null) {
-            finalized.withValidatedDelayOnlyCues(
+            finishDelayOnly(
+                reference = reference,
                 target = target,
+                finalized = finalized,
                 alignment = delayOnly,
+                referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+                cancellationCheck = cancellationCheck,
             )
         } else {
             finalized
@@ -1900,6 +1929,225 @@ internal object AutoSyncTimelineRetimer {
             }
         }
         return false
+    }
+
+    /** Robust linear fit of matched reference starts against original target starts. */
+    private class DriftFit(
+        val scale: Double,
+        val interceptMs: Double,
+        val driftMs: Double,
+        val fitP90Ms: Double,
+        val constantP90Ms: Double,
+        val spanStartMs: Double,
+        val spanEndMs: Double,
+    ) {
+        /** True when a straight line explains the matches clearly better than a fixed offset. */
+        fun isWorthCorrecting(): Boolean =
+            driftMs >= DRIFT_MIN_TOTAL_MS &&
+                fitP90Ms <= constantP90Ms * DRIFT_FIT_IMPROVEMENT_RATIO
+    }
+
+    private fun sortedPercentile(sorted: DoubleArray, fraction: Double): Double {
+        if (sorted.isEmpty()) return 0.0
+        val index = ((sorted.size - 1) * fraction).roundToInt().coerceIn(0, sorted.lastIndex)
+        return sorted[index]
+    }
+
+    private fun sortedMedian(values: DoubleArray): Double {
+        val sorted = values.copyOf()
+        sorted.sort()
+        return sortedPercentile(sorted, 0.5)
+    }
+
+    private fun fitDriftTransform(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        result: AutoSyncTimelineRetimeResult,
+    ): DriftFit? {
+        var groups = result.groups.filter { it.referenceCount == 1 && it.targetCount == 1 }
+        if (groups.size < DRIFT_MIN_ANCHORS) groups = result.groups
+        if (groups.size < DRIFT_MIN_ANCHORS) return null
+
+        val step = ceil(groups.size.toDouble() / DRIFT_MAX_ANCHORS).toInt().coerceAtLeast(1)
+        val count = (groups.size + step - 1) / step
+        val xs = DoubleArray(count)
+        val ys = DoubleArray(count)
+        for (index in 0 until count) {
+            val group = groups[index * step]
+            xs[index] = target[group.targetStartIndex].startTimeMs.toDouble()
+            ys[index] = reference[group.referenceStartIndex].startTimeMs.toDouble()
+        }
+        if (count < DRIFT_MIN_ANCHORS) return null
+
+        var xMin = xs[0]
+        var xMax = xs[0]
+        for (x in xs) {
+            xMin = min(xMin, x)
+            xMax = max(xMax, x)
+        }
+        val span = xMax - xMin
+        if (span < DRIFT_MIN_SPAN_MS) return null
+
+        // Fixed-offset model, kept only to judge whether a line is really better.
+        val constantOffset = sortedMedian(DoubleArray(count) { ys[it] - xs[it] })
+        val constantResiduals = DoubleArray(count) { abs(ys[it] - xs[it] - constantOffset) }
+        constantResiduals.sort()
+        val constantP90 = sortedPercentile(constantResiduals, 0.90)
+
+        // Theil-Sen slope over well separated pairs: immune to mismatched groups.
+        val minDx = span / 6.0
+        val slopes = DoubleArray(count * (count - 1) / 2)
+        var slopeCount = 0
+        for (i in 0 until count - 1) {
+            for (j in i + 1 until count) {
+                val dx = xs[j] - xs[i]
+                if (abs(dx) >= minDx) {
+                    slopes[slopeCount++] = (ys[j] - ys[i]) / dx
+                }
+            }
+        }
+        if (slopeCount < DRIFT_MIN_ANCHORS) return null
+        val robustSlope = sortedMedian(slopes.copyOf(slopeCount))
+        val robustIntercept = sortedMedian(DoubleArray(count) { ys[it] - robustSlope * xs[it] })
+
+        val inlier = BooleanArray(count) {
+            abs(ys[it] - (robustSlope * xs[it] + robustIntercept)) <= DRIFT_INLIER_MS
+        }
+        val inlierCount = inlier.count { it }
+        if (inlierCount < DRIFT_MIN_ANCHORS || inlierCount < count * DRIFT_MIN_INLIER_RATIO) {
+            return null
+        }
+
+        // Least squares on the inliers only, centred so large timestamps stay precise.
+        var meanX = 0.0
+        var meanY = 0.0
+        for (i in 0 until count) {
+            if (!inlier[i]) continue
+            meanX += xs[i]
+            meanY += ys[i]
+        }
+        meanX /= inlierCount
+        meanY /= inlierCount
+        var sxx = 0.0
+        var sxy = 0.0
+        for (i in 0 until count) {
+            if (!inlier[i]) continue
+            val dx = xs[i] - meanX
+            sxx += dx * dx
+            sxy += dx * (ys[i] - meanY)
+        }
+        if (sxx <= 0.0) return null
+        val scale = sxy / sxx
+        val intercept = meanY - scale * meanX
+        if (!scale.isFinite() || !intercept.isFinite()) return null
+        if (scale !in ACTIVITY_MIN_SCALE..ACTIVITY_MAX_SCALE) return null
+
+        val fitResiduals = DoubleArray(count) { abs(ys[it] - (scale * xs[it] + intercept)) }
+        fitResiduals.sort()
+        val fitP90 = sortedPercentile(fitResiduals, 0.90)
+        if (fitP90 > DRIFT_MAX_FIT_P90_MS) return null
+
+        return DriftFit(
+            scale = scale,
+            interceptMs = intercept,
+            driftMs = abs(scale - 1.0) * span,
+            fitP90Ms = fitP90,
+            constantP90Ms = constantP90,
+            spanStartMs = xMin,
+            spanEndMs = xMax,
+        )
+    }
+
+    /**
+     * Re-runs the DP seeded with the fitted line so every matched group anchors to its own
+     * reference start and unmatched cues follow the real speed ratio instead of a fixed offset.
+     * Gate results (confidence, scores) come from [base], which already passed them.
+     */
+    private fun reseedWithFit(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        base: AutoSyncTimelineRetimeResult,
+        fit: DriftFit,
+        referenceEstimatedEndStartsMs: Set<Long>,
+        cancellationCheck: (() -> Unit)?,
+    ): AutoSyncTimelineRetimeResult? {
+        val reseeded = retimeWithSeed(
+            reference = reference,
+            target = target,
+            coarseScale = fit.scale,
+            coarseInterceptMs = fit.interceptMs,
+            referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+            cancellationCheck = cancellationCheck,
+        ) ?: return null
+        if (reseeded.targetCoverage < base.targetCoverage - DRIFT_MAX_COVERAGE_LOSS) return null
+        if (reseeded.averageGroupCost > base.averageGroupCost + DRIFT_MAX_COST_INCREASE) return null
+        return reseeded.copy(
+            confident = base.confident,
+            localizedMismatchIgnored = base.localizedMismatchIgnored,
+            rejectReason = base.rejectReason,
+            alignmentSource = base.alignmentSource + "+drift",
+            alignmentScale = fit.scale,
+            alignmentInterceptMs = fit.interceptMs,
+            activityScore = base.activityScore,
+            activityMargin = base.activityMargin,
+            coverageSegmentsPassed = base.coverageSegmentsPassed,
+            simpleGroupRatio = base.simpleGroupRatio,
+        )
+    }
+
+    /**
+     * Final cues for a validated delay-only match. A single offset stays the answer when it
+     * really is constant; when the matches show a speed drift along the film the cues come from
+     * the drift-corrected, group-anchored timeline instead.
+     */
+    private fun finishDelayOnly(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        finalized: AutoSyncTimelineRetimeResult,
+        alignment: AutoSyncDelayOnlyAlignment,
+        referenceEstimatedEndStartsMs: Set<Long>,
+        cancellationCheck: (() -> Unit)?,
+    ): AutoSyncTimelineRetimeResult {
+        val uniform = finalized.withValidatedDelayOnlyCues(target = target, alignment = alignment)
+        val fit = fitDriftTransform(reference, target, finalized) ?: return uniform
+        if (fit.isWorthCorrecting()) {
+            reseedWithFit(
+                reference = reference,
+                target = target,
+                base = finalized,
+                fit = fit,
+                referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+                cancellationCheck = cancellationCheck,
+            )?.let { return it }
+        }
+        return uniform
+    }
+
+    private fun correctActivityDrift(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        result: AutoSyncTimelineRetimeResult,
+        referenceEstimatedEndStartsMs: Set<Long>,
+        cancellationCheck: (() -> Unit)?,
+    ): AutoSyncTimelineRetimeResult {
+        val fit = fitDriftTransform(reference, target, result) ?: return result
+        if (!fit.isWorthCorrecting()) return result
+
+        fun gapAt(timeMs: Double): Double = abs(
+            (fit.scale - result.alignmentScale) * timeMs +
+                fit.interceptMs - result.alignmentInterceptMs,
+        )
+        if (max(gapAt(fit.spanStartMs), gapAt(fit.spanEndMs)) < DRIFT_MIN_SEED_CHANGE_MS) {
+            return result
+        }
+        return reseedWithFit(
+            reference = reference,
+            target = target,
+            base = result,
+            fit = fit,
+            referenceEstimatedEndStartsMs = referenceEstimatedEndStartsMs,
+            cancellationCheck = cancellationCheck,
+        ) ?: result
     }
 
     private fun isValidCueInterval(cue: SubtitleSyncCue): Boolean =

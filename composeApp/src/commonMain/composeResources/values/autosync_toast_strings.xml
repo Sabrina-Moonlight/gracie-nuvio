@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AutoSync toasts and the "Auto synced" label. Keep keys in sync across locales. -->
 <resources>
-    <string name="autosync_toast_analyzing">Auto Sync • Analyzing…</string>
-    <string name="autosync_toast_synced">Auto Sync • Subtitles synced</string>
-    <string name="autosync_toast_synced_replaced">Auto Sync • Switched to a better-matching subtitle</string>
-    <string name="autosync_toast_in_sync">Auto Sync • Subtitles already in sync</string>
-    <string name="autosync_toast_failed">Auto Sync • Sync failed • subtitle timing not changed</string>
-    <string name="autosync_toast_failed_no_reference">Auto Sync • No embedded subtitles to compare with • subtitle timing not changed</string>
-    <string name="autosync_toast_failed_unsupported">Auto Sync • Subtitle format not supported • subtitle timing not changed</string>
-    <string name="autosync_toast_checking_audio">Auto Sync • Checking the timing against the audio…</string>
-    <string name="autosync_toast_audio_unconfirmed">Auto Sync • Subtitles synced • the audio could not confirm it</string>
-    <string name="autosync_toast_failed_audio_fallback">Auto Sync • No match found • syncing to the audio…</string>
-    <string name="autosync_label_synced">Auto synced</string>
-    <string name="autosync_toast_no_fit">Sync failed: these subtitles don’t match this version of the video.</string>
+    <string name="autosync_toast_analyzing">Analyzing…</string>
+    <string name="autosync_toast_synced">Synced ✓</string>
+    <string name="autosync_toast_synced_replaced">Switched to a better subtitle</string>
+    <string name="autosync_toast_in_sync">Already in sync</string>
+    <string name="autosync_toast_failed">Sync failed</string>
+    <string name="autosync_toast_failed_no_reference">No subtitles to compare</string>
+    <string name="autosync_toast_failed_unsupported">Format not supported</string>
+    <string name="autosync_toast_checking_audio">Checking audio…</string>
+    <string name="autosync_toast_audio_unconfirmed">Synced (unconfirmed)</string>
+    <string name="autosync_toast_failed_audio_fallback">No match. Using audio…</string>
+    <string name="autosync_label_synced">Auto synced ✓</string>
+    <string name="autosync_toast_no_fit">Doesn’t match this video</string>
     <string name="autosync_status_title">Auto Sync Status</string>
     <string name="autosync_status_synced">Synced</string>
     <string name="autosync_status_not_needed">Not needed</string>
