@@ -140,7 +140,14 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
                 val fetchKey = addonSubtitleFetchKey.takeUnless {
                     activeSourceUrl.startsWith("file:") && externalSubtitles.isNotEmpty()
                 }
-                if (fetchKey != null && autoFetchedAddonSubtitlesForKey != fetchKey) return false
+                // Gracie: en torrents la clave de busqueda lleva "|p2p"; sin red nunca se pone. Antes
+                // eso bloqueaba para siempre la eleccion automatica del subtitulo.
+                val fetchedKey = autoFetchedAddonSubtitlesForKey
+                if (fetchKey != null && fetchedKey != fetchKey && fetchedKey != "$fetchKey|p2p" &&
+                    !isNetworkOffline()
+                ) {
+                    return false
+                }
 
                 val subtitle = findPersistedAddonSubtitle(addonSubtitles, preference)
                 val canRestoreWhileLoading = subtitle != null && (
@@ -231,6 +238,8 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
             if (language == null) return Int.MAX_VALUE
             val rank = preferredSubtitleTargets.indexOfFirst { target ->
                 SubtitleLanguageMatching.matchesLanguageCode(language, target)
+            }.takeIf { it >= 0 } ?: preferredSubtitleTargets.indexOfFirst { target ->
+                sameBaseLanguage(language, target)
             }
             return if (rank >= 0) rank else Int.MAX_VALUE
         }
@@ -372,10 +381,18 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
     if (!hasScannedTextTracksOnce) return
     if (playbackSnapshot.isLoading) return
 
-    val addonMatch = if (isLoadingAddonSubtitles) null else selectionPlan.targets.firstNotNullOfOrNull { target ->
-        addonSubtitles.firstOrNull { subtitle ->
-            (!subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
-                SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
+    val addonMatch = if (isLoadingAddonSubtitles) null else {
+        selectionPlan.targets.firstNotNullOfOrNull { target ->
+            addonSubtitles.firstOrNull { subtitle ->
+                (!subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
+                    SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
+            }
+        } ?: selectionPlan.targets.firstNotNullOfOrNull { target ->
+            // Gracie: sin subtitulo exacto, vale la variante (Espanol <-> Espanol Latino).
+            addonSubtitles.firstOrNull { subtitle ->
+                (!subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
+                    sameBaseLanguage(subtitle.language, target)
+            }
         }
     }
     if (addonMatch != null) {
@@ -401,4 +418,11 @@ private fun PlayerScreenRuntime.disableAutomaticSubtitleSelection() {
     selectedSubtitleIndex = -1
     selectedAddonSubtitleId = null
     useCustomSubtitles = false
+}
+
+/** Mismo idioma base ignorando la variante: "es" y "es-419", "pt" y "pt-br". */
+private fun sameBaseLanguage(language: String?, target: String): Boolean {
+    val base = normalizeLanguageCode(language)?.substringBefore('-')?.takeIf { it.isNotBlank() } ?: return false
+    val targetBase = normalizeLanguageCode(target)?.substringBefore('-')?.takeIf { it.isNotBlank() } ?: return false
+    return base == targetBase
 }

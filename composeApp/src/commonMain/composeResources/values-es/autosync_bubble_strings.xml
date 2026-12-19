@@ -2,7 +2,7 @@
 <!-- Mensajes de AutoSync que salen en la burbuja. Formato: "Auto Sync • título • detalle". -->
 <resources>
     <string name="autosync_toast_analyzing">Analizando…</string>
-    <string name="autosync_toast_synced">Sincronizado ✓</string>
+    <string name="autosync_toast_synced">Sincronizado</string>
     <string name="autosync_toast_in_sync">Ya estaba sincronizado</string>
     <string name="autosync_toast_failed">No se pudo sincronizar</string>
     <string name="autosync_toast_checking_audio">Revisando con el audio…</string>

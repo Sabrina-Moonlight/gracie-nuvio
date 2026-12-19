@@ -389,7 +389,7 @@ internal class AudioSubtitleSyncController(
         session?.let { current ->
             val restarted = Session(current.key, current.track, current.dialogue)
             session = restarted
-            startPool(restarted)
+            startPoolWhenDue(restarted)
         }
     }
 
@@ -586,7 +586,7 @@ internal class AudioSubtitleSyncController(
                     applyRemembered(started) -> Unit
                     else -> {
                         notify(AudioSyncStatus.Listening)
-                        startPool(started)
+                        startPoolWhenDue(started)
                     }
                 }
                 startRecognition(started)
@@ -646,7 +646,20 @@ internal class AudioSubtitleSyncController(
         // Download the likeliest English references now so a later pick is instant.
         englishCandidates().take(PREFETCH_REFERENCES).forEach { fetchReference(it, onReady = null) }
         // Subtitles listed after the pick join the running search.
-        session?.let { current -> if (model == null || estimated) startPool(current) }
+        session?.let { current -> if (model == null || estimated) startPoolWhenDue(current) }
+    }
+
+    /**
+     * Gracie: primero la voz trabaja sola con el subtitulo elegido (sin descargar ni probar otros
+     * subtitulos al mismo tiempo, que la frenaba). Los demas se prueban solo si la voz no puede
+     * trabajar (sin modelo, sin referencia) o si tras [POOL_DEFER_MS] aun no confirmo el subtitulo.
+     */
+    private fun poolMayStart(current: Session): Boolean =
+        recognizerUnavailable || recognizerFailed || noUsableReference ||
+            SystemClock.elapsedRealtime() - sessionStartedAtMs >= POOL_DEFER_MS
+
+    private fun startPoolWhenDue(current: Session) {
+        if (poolMayStart(current)) startPool(current)
     }
 
     /**
@@ -695,6 +708,8 @@ internal class AudioSubtitleSyncController(
 
     /** Scores the alternatives while the chosen subtitle is unconfirmed; switches to one that fits. */
     private fun updatePool(current: Session) {
+        // Gracie: la prueba de otros subtitulos empieza cuando le toca (ver poolMayStart).
+        if (pool == null && session === current && (model == null || estimated)) startPoolWhenDue(current)
         val alternatives = pool ?: return
         if (session !== current || (model != null && !estimated)) return
         val winner = alternatives.update(timeline, asr?.heardWords(), SystemClock.elapsedRealtime()) ?: return
@@ -1287,6 +1302,7 @@ internal class AudioSubtitleSyncController(
         private const val MAX_REFERENCES = 4
         private const val MAX_FALLBACK_REFERENCES = 6
         private const val MAX_ALTERNATIVES = 12
+        private const val POOL_DEFER_MS = 60_000L // Gracie: espera de la voz antes de probar otros subtitulos
         private const val DOWNLOAD_RETRIES = 3
         private const val DOWNLOAD_RETRY_DELAY_MS = 1_500L
 

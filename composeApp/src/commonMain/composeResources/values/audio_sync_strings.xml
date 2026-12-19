@@ -5,8 +5,8 @@
     <string name="player_audio_sync_live_only">%1$s audio: syncing live (slower)</string>
     <string name="player_audio_sync_withdrawn">Not confirmed. Original timing restored</string>
     <string name="player_audio_sync_estimated">Syncing…</string>
-    <string name="player_audio_sync_synced">Sync confirmed ✓</string>
-    <string name="player_audio_sync_synced_rate">Sync confirmed ✓</string>
+    <string name="player_audio_sync_synced">Sync confirmed</string>
+    <string name="player_audio_sync_synced_rate">Sync confirmed</string>
     <string name="player_audio_sync_adjusted">Re-synced (%1$s)</string>
     <string name="settings_playback_audio_sync_fallback">Sync to audio when AutoSync can't</string>
     <string name="settings_playback_audio_sync_fallback_description">When there are no embedded subtitles or the match is too weak, aligns the subtitle with the dialogue by listening to the audio</string>

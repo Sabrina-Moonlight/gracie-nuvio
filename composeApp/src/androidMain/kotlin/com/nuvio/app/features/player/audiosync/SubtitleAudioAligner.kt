@@ -24,10 +24,11 @@ internal object SubtitleAudioAligner {
     )
 
     /**
-     * Silero reacts ~45 ms after speech starts and subtitles usually lead speech slightly, so the raw
-     * correlation peak sits this much after the subtitle author's intended timing.
+     * Silero reacts ~45 ms after speech starts. Gracie: antes valia 100 ms y se restaba del desfase, lo
+     * que adelantaba los subtitulos 100-200 ms respecto a la voz. Con 0 el subtitulo coincide con el
+     * inicio detectado de la voz (nunca antes). Subirlo adelanta los subtitulos; bajarlo (negativo) los atrasa.
      */
-    const val DETECTOR_BIAS_MS = 100.0
+    const val DETECTOR_BIAS_MS = 0.0
 
     /** Excluded neighbourhood around the peak when measuring how much it stands out. */
     private const val PROMINENCE_EXCLUSION_MS = 2_500.0
