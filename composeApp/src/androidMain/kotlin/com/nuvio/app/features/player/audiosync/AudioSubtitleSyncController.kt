@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -1016,7 +1017,9 @@ internal class AudioSubtitleSyncController(
         val previousOffsetMs = previous?.delayUsAt(playbackPositionMs * 1_000L)?.div(1_000L)
         val moved = previousOffsetMs == null || kotlin.math.abs(previousOffsetMs - offsetMs) >= NOTIFY_CHANGE_MS
         when {
-            result.final && wasFinal -> if (moved) notify(AudioSyncStatus.Adjusted(offsetMs = offsetMs))
+            result.final && wasFinal -> if (moved) {
+                notifyAdjusted(kotlin.math.abs((previousOffsetMs ?: 0L) - offsetMs).toDouble(), offsetMs)
+            }
             result.final -> notify(AudioSyncStatus.Synced(offsetMs = offsetMs, rateCorrected = result.scale != 1.0))
             moved -> notify(AudioSyncStatus.Estimated(offsetMs = offsetMs))
         }
@@ -1227,15 +1230,28 @@ internal class AudioSubtitleSyncController(
                 SyncLog.i("refined ${outcome.model} ${describe(outcome.estimate)}")
             }
             is AudioSyncTracker.Outcome.Jumped -> {
+                // Gracie: the subtitles always follow the jump; the on-screen "Re-synced" notice is only
+                // for big jumps and at most once every few minutes (small ones are slow drift).
+                val previousShiftMs = model?.segments?.lastOrNull()?.shiftMs
                 model = outcome.model
-                SyncLog.i("jump detected ${outcome.model} ${describe(outcome.estimate)}")
-                notify(AudioSyncStatus.Adjusted(offsetMs = outcome.model.delayUsAt(positionMs * 1_000L) / 1_000L))
+                val movedMs = previousShiftMs?.let { abs(outcome.estimate.shiftMs - it) } ?: Double.MAX_VALUE
+                val announce = notifyAdjusted(movedMs, outcome.model.delayUsAt(positionMs * 1_000L) / 1_000L)
+                SyncLog.i("jump detected ${outcome.model} ${describe(outcome.estimate)} moved=${movedMs.roundToInt()}ms notice=$announce")
             }
             is AudioSyncTracker.Outcome.Searching -> SyncLog.d("searching ${outcome.estimate?.let(::describe) ?: "-"} known=${timeline.knownFrameCount()} in ${elapsed}ms",
             )
             else -> Unit
         }
         updatePool(current)
+    }
+
+    /** Gracie: shows "Re-synced" only for a big move and not more than once every few minutes. */
+    private fun notifyAdjusted(movedMs: Double, offsetMs: Long): Boolean {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (movedMs < ADJUSTED_NOTICE_MIN_MOVE_MS || nowMs - lastAdjustedNoticeAtMs < ADJUSTED_NOTICE_MIN_GAP_MS) return false
+        lastAdjustedNoticeAtMs = nowMs
+        notify(AudioSyncStatus.Adjusted(offsetMs = offsetMs))
+        return true
     }
 
     private fun notify(status: AudioSyncStatus) {
@@ -1253,7 +1269,14 @@ internal class AudioSubtitleSyncController(
     private fun describe(format: Format): String =
         "${format.sampleMimeType} ${format.channelCount}ch ${format.sampleRate}Hz lang=${format.language} id=${format.id}"
 
+    /** Gracie: when the last "Re-synced" notice was shown (0 = never). */
+    @Volatile
+    private var lastAdjustedNoticeAtMs = -ADJUSTED_NOTICE_MIN_GAP_MS
+
     companion object {
+        /** Gracie: a jump smaller than this is corrected without telling the viewer. */
+        private const val ADJUSTED_NOTICE_MIN_MOVE_MS = 3_000.0
+        private const val ADJUSTED_NOTICE_MIN_GAP_MS = 120_000L
         private const val MIN_TRACK_CUES = 20
         private const val ALIGN_INTERVAL_MS = 4_000L // Gracie: antes 8 s
         private const val PENDING_JUMP_INTERVAL_MS = 1_500L

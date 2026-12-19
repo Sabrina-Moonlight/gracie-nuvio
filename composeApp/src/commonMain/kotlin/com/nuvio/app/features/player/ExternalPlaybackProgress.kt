@@ -98,7 +98,9 @@ internal suspend fun recordExternalPlaybackProgress(
             val progressPercent = if (completed || knownDurationMs <= 0L) {
                 100.0
             } else {
+                // Gracie: salir del video cerca del final no lo marca como visto (tope bajo la barra de 80 %).
                 (result.positionMs.toDouble() / knownDurationMs.toDouble() * 100).coerceIn(0.0, 100.0)
+                    .let { if (result.endedByUser) it.coerceAtMost(79.0) else it }
             }
             runCatching {
                 TrackingScrobbleCoordinator.scrobble(
@@ -106,19 +108,12 @@ internal suspend fun recordExternalPlaybackProgress(
                     action = TrackingScrobbleAction.STOP,
                     event = TrackingScrobbleEvent(
                         media = media,
-<<<<<<< GRACIE
-                        progressPercent = (result.positionMs.toDouble() / durationMs.toDouble() * 100).coerceIn(0.0, 100.0)
-                            .let { if (result.endedByUser) it.coerceAtMost(79.0) else it },
-||||||| NUVIO-1.1.0-beta.7
-                        progressPercent = (result.positionMs.toDouble() / durationMs.toDouble() * 100).coerceIn(0.0, 100.0),
-=======
                         progressPercent = progressPercent,
                         contentEndPercent = contentEndPercent,
                         sessionless = startedAboveCompletionBar,
                         hasPlaybackSession = !startedAboveCompletionBar,
                         startProgressPercent = startProgressPercent,
                         playbackId = nextScrobblePlaybackId(),
->>>>>>> NUVIO-1.1.0-beta.9
                     ),
                 )
             }

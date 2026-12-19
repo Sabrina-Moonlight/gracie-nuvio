@@ -19,12 +19,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
-<<<<<<< GRACIE
 import androidx.compose.material.icons.rounded.Download
-||||||| NUVIO-1.1.0-beta.7
-=======
 import androidx.compose.material.icons.filled.Refresh
->>>>>>> NUVIO-1.1.0-beta.9
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,15 +69,11 @@ fun EpisodeWatchedActionSheet(
     showPlayManually: Boolean = false,
     onPlayManually: (() -> Unit)? = null,
     ratingMedia: TrackingMediaReference? = null,
-<<<<<<< GRACIE
     onDownloadSeason: (() -> Unit)? = null,
-||||||| NUVIO-1.1.0-beta.7
-=======
     isEpisodeRewatched: Boolean = false,
     hasActiveRewatch: Boolean = false,
     onMarkRewatched: () -> Unit = {},
     onUnmarkRewatched: () -> Unit = {},
->>>>>>> NUVIO-1.1.0-beta.9
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()

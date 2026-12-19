@@ -735,7 +735,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
                 selectedSubtitleIndex = index
                 selectedAddonSubtitleId = null
                 useCustomSubtitles = false
-                persistInternalSubtitlePreference(subtitleTracks.firstOrNull { it.index == index })
+                val chosenTrack = subtitleTracks.firstOrNull { it.index == index }
+                persistInternalSubtitlePreference(chosenTrack)
+                rememberSubtitleLanguageChoice(chosenTrack?.language, rememberedSubtitleSettingsKey(playerSettingsUiState))
                 if (wasCustom) {
                     playerController?.clearExternalSubtitleAndSelect(index)
                 } else {
@@ -751,6 +753,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             useCustomSubtitles = true
             preferredSubtitleSelectionApplied = true
             persistAddonSubtitlePreference(addon)
+            rememberSubtitleLanguageChoice(addon.language, rememberedSubtitleSettingsKey(playerSettingsUiState))
             attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
             if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
         },

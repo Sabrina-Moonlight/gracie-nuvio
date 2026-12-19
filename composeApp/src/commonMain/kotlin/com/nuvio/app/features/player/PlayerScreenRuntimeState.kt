@@ -196,15 +196,11 @@ internal class PlayerScreenRuntime(
     var scrobbleStartRequestGeneration by mutableStateOf(0L)
     var pendingSeekScrobbleRestart by mutableStateOf(false)
     var hasSentCompletionScrobbleForCurrentItem by mutableStateOf(false)
-<<<<<<< GRACIE
     var lastGoodPlaybackPercent by mutableStateOf(0f)
-||||||| NUVIO-1.1.0-beta.7
-=======
     /** A playback session was opened for this item, even if a pause has since closed it. */
     var hasOpenedScrobbleSessionForCurrentItem by mutableStateOf(false)
     var scrobblePlaybackId by mutableStateOf(0L)
     var scrobbleStartProgressPercent by mutableStateOf<Double?>(null)
->>>>>>> NUVIO-1.1.0-beta.9
     var currentTrackingMedia by mutableStateOf<TrackingMediaReference?>(null)
     var activeAddonPlayerEventTarget: AddonPlayerEventTarget? = null
     var lastAddonPlayerAction: AddonPlayerAction? = null

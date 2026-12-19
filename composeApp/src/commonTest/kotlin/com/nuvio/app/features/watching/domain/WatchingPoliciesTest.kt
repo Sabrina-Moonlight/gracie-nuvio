@@ -23,18 +23,9 @@ class WatchingPoliciesTest {
     }
 
     @Test
-    fun isProgressCompleteUsesTheCreditsMarkerWhenItIsKnown() {
-        // Credits at 96 percent of a 33 minute episode, read five seconds early, which is 95.75: a
-        // playback at 95.5 is not finished, one that reached 95.9 is.
+    fun isProgressCompleteOnlyWhenThePlaybackReallyEnded() {
+        // Gracie: salirse cerca del final (o dentro de los créditos) no cuenta como visto.
         assertFalse(
-            isProgressComplete(
-                positionMs = 1_910_000L,
-                durationMs = 2_000_000L,
-                isEnded = false,
-                completionFraction = completionFractionFor(95.75),
-            ),
-        )
-        assertTrue(
             isProgressComplete(
                 positionMs = 1_918_000L,
                 durationMs = 2_000_000L,
@@ -42,20 +33,18 @@ class WatchingPoliciesTest {
                 completionFraction = completionFractionFor(95.75),
             ),
         )
-
-        // Nothing known about the credits keeps the percentage the app has always used.
         assertFalse(
             isProgressComplete(
-                positionMs = 1_780_000L,
+                positionMs = 1_800_000L,
                 durationMs = 2_000_000L,
                 isEnded = false,
             ),
         )
         assertTrue(
             isProgressComplete(
-                positionMs = 1_800_000L,
+                positionMs = 1_999_000L,
                 durationMs = 2_000_000L,
-                isEnded = false,
+                isEnded = true,
             ),
         )
     }

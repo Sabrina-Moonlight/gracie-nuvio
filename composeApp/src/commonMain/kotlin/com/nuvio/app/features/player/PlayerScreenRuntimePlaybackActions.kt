@@ -195,12 +195,8 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         scrobbleStartRequestGeneration = 0L
         pendingSeekScrobbleRestart = false
         hasSentCompletionScrobbleForCurrentItem = false
-<<<<<<< GRACIE
         lastGoodPlaybackPercent = 0f
-||||||| NUVIO-1.1.0-beta.7
-=======
         hasOpenedScrobbleSessionForCurrentItem = false
->>>>>>> NUVIO-1.1.0-beta.9
         currentTrackingMedia = null
         scrobbleStartProgressPercent = null
         scrobblePlaybackId = nextScrobblePlaybackId()
@@ -381,26 +377,15 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     progressPercent: Float?,
 ) {
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
-<<<<<<< GRACIE
-    val provided = progressPercent
-    if (!hasRequestedScrobbleStartForCurrentItem && (provided ?: 0f) < 80f) return
-
     // Gracie: si el video no terminó, nunca se avisa >= 80 % (MDBList/Trakt lo marcarían como visto).
     // Gracie: al salir, el reproductor a veces ya está vacío (duración 0 o posición 0).
     // Entonces no se manda "0 %" al servidor (borraba el avance); se usa el último avance bueno.
     val reliable = hasReliablePlaybackSnapshot()
     val percent = capUnfinishedScrobblePercent(
-        provided ?: if (reliable) currentPlaybackProgressPercent() else lastGoodPlaybackPercent,
+        progressPercent ?: if (reliable) currentPlaybackProgressPercent() else lastGoodPlaybackPercent,
         isEnded = playbackSnapshot.isEnded,
     )
     if (!reliable && percent <= 0f) return
-||||||| NUVIO-1.1.0-beta.7
-    val provided = progressPercent
-    if (!hasRequestedScrobbleStartForCurrentItem && (provided ?: 0f) < 80f) return
-
-    val percent = provided ?: currentPlaybackProgressPercent()
-=======
-    val percent = progressPercent ?: currentPlaybackProgressPercent()
     // A pause stands on a session or on the start above the bar; a stop also stands on the bar itself,
     // which is where a viewing ends and its finish has to reach the trackers.
     val allowed = if (action == TrackingScrobbleAction.PAUSE) {
@@ -435,7 +420,6 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     } else {
         !hasRequestedScrobbleStartForCurrentItem && hasSentStartAboveCompletionBarForCurrentItem
     }
->>>>>>> NUVIO-1.1.0-beta.9
     val mediaSnapshot = currentTrackingMedia
     val inputsSnapshot = snapshotTrackingScrobbleItemInputs()
     // IntroDB knows where the credits start, and a playback that reached them is over for the tracker
@@ -473,14 +457,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
 
 internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
-<<<<<<< GRACIE
     val progressPercent = if (hasReliablePlaybackSnapshot()) currentPlaybackProgressPercent() else lastGoodPlaybackPercent
-    if (!shouldSendStopScrobble(hasRequestedScrobbleStartForCurrentItem, progressPercent)) {
-||||||| NUVIO-1.1.0-beta.7
-    val progressPercent = currentPlaybackProgressPercent()
-    if (!shouldSendStopScrobble(hasRequestedScrobbleStartForCurrentItem, progressPercent)) {
-=======
-    val progressPercent = currentPlaybackProgressPercent()
     if (
         !shouldSendStopScrobble(
             hasActiveScrobble = hasRequestedScrobbleStartForCurrentItem,
@@ -488,16 +465,9 @@ internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
             progressPercent = progressPercent,
         )
     ) {
->>>>>>> NUVIO-1.1.0-beta.9
         return
     }
-<<<<<<< GRACIE
-    if (progressPercent < 80f || !playbackSnapshot.isEnded) {
-||||||| NUVIO-1.1.0-beta.7
-    if (progressPercent < 80f) {
-=======
-    if (progressPercent < TRACKING_COMPLETION_BAR_PERCENT.toFloat()) {
->>>>>>> NUVIO-1.1.0-beta.9
+    if (progressPercent < TRACKING_COMPLETION_BAR_PERCENT.toFloat() || !playbackSnapshot.isEnded) {
         emitTrackingScrobbleStop(progressPercent)
         return
     }
@@ -508,7 +478,6 @@ internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     }
 }
 
-<<<<<<< GRACIE
 internal const val UnfinishedScrobbleMaxPercent = 79f
 
 internal fun capUnfinishedScrobblePercent(
@@ -516,8 +485,6 @@ internal fun capUnfinishedScrobblePercent(
     isEnded: Boolean,
 ): Float = if (isEnded) progressPercent else progressPercent.coerceAtMost(UnfinishedScrobbleMaxPercent)
 
-||||||| NUVIO-1.1.0-beta.7
-=======
 /**
  * The stop of a playback that reached its natural end.
  *
@@ -557,7 +524,6 @@ internal fun shouldSendPauseScrobble(
  * Same as the pause, plus the rule the completion bar already had: a stop above the bar stands on its
  * own, because that is where a viewing ends and the trackers have to hear about the finish.
  */
->>>>>>> NUVIO-1.1.0-beta.9
 internal fun shouldSendStopScrobble(
     hasActiveScrobble: Boolean,
     progressPercent: Float,
@@ -704,7 +670,6 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
     )
 }
 
-<<<<<<< GRACIE
 /**
  * Guarda el progreso ahora mismo cuando la app pasa a segundo plano. Primero en el teléfono (sin
  * filtro de repetidos, para que siempre quede guardado) y luego avisa al servidor. No manda
@@ -717,15 +682,15 @@ internal fun PlayerScreenRuntime.saveWatchProgressOnBackground() {
         session = playbackSession,
         snapshot = playbackSnapshot,
         syncRemote = false,
+        contentEndPercent = currentContentEndPercent(),
     )
     WatchProgressRepository.upsertPlaybackProgress(
         session = playbackSession,
         snapshot = playbackSnapshot,
+        contentEndPercent = currentContentEndPercent(),
     )
 }
 
-||||||| NUVIO-1.1.0-beta.7
-=======
 /**
  * Where the content really ends for the playback on screen, as a percentage, from the credits marker of
  * the release being played, read [ContentEndToleranceSeconds] early. The tracker and the local progress
@@ -736,7 +701,6 @@ internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
     contentEndIntervals.contentEndPercent(playbackSnapshot.durationMs)
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
->>>>>>> NUVIO-1.1.0-beta.9
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
     val shouldRestartScrobbleAfterSeek = shouldPlay || playbackSnapshot.isPlaying
     seekProgressSyncJob?.cancel()

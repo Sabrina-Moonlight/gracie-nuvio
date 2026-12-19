@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Mensajes de AutoSync que salen en la burbuja. Formato: "Auto Sync • título • detalle". -->
 <resources>
-    <string name="autosync_toast_analyzing">Auto Sync • Analizando…</string>
-    <string name="autosync_toast_synced">Auto Sync • Subtítulos sincronizados</string>
-    <string name="autosync_toast_in_sync">Auto Sync • Los subtítulos ya estaban sincronizados</string>
-    <string name="autosync_toast_failed">Auto Sync • No se pudo sincronizar • no se cambió el tiempo de los subtítulos</string>
-    <string name="autosync_toast_checking_audio">Auto Sync • Comprobando el tiempo con el audio…</string>
-    <string name="autosync_toast_audio_unconfirmed">Auto Sync • Subtítulos sincronizados • el audio no pudo confirmarlo</string>
-    <string name="autosync_toast_failed_audio_fallback">Auto Sync • No se encontró coincidencia • sincronizando con el audio…</string>
+    <string name="autosync_toast_analyzing">Analizando…</string>
+    <string name="autosync_toast_synced">Sincronizado ✓</string>
+    <string name="autosync_toast_in_sync">Ya estaba sincronizado</string>
+    <string name="autosync_toast_failed">No se pudo sincronizar</string>
+    <string name="autosync_toast_checking_audio">Revisando con el audio…</string>
+    <string name="autosync_toast_audio_unconfirmed">Sincronizado (sin confirmar)</string>
+    <string name="autosync_toast_failed_audio_fallback">Sin coincidencia. Usando el audio…</string>
 </resources>

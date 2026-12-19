@@ -1549,17 +1549,13 @@ fun MetaDetailsScreen(
                                     onEpisodeManualPlayClick(selectedEpisode)
                                 },
                                 ratingMedia = remember(meta, selectedEpisode) { meta.ratingReference(selectedEpisode) },
-<<<<<<< GRACIE
                                 onDownloadSeason = {
                                     seasonForDownload = selectedEpisode.season?.coerceAtLeast(0) ?: 0
                                 },
-||||||| NUVIO-1.1.0-beta.7
-=======
                                 isEpisodeRewatched = selectedEpisodeRewatches.isRewatched(selectedEpisode),
                                 hasActiveRewatch = selectedEpisodeRewatches.isNotEmpty(),
                                 onMarkRewatched = { EpisodeRewatchActions.markRewatched(meta, selectedEpisode) },
                                 onUnmarkRewatched = { EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode) },
->>>>>>> NUVIO-1.1.0-beta.9
                             )
                         }
 

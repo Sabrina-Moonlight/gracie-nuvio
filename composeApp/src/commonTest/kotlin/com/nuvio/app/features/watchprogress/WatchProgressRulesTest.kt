@@ -533,7 +533,8 @@ class WatchProgressRulesTest {
 
         val insideCredentials = beforeCredits.copy(lastPositionMs = 960_000L)
 
-        assertTrue(insideCredentials.isEffectivelyCompleted)
+        // Gracie: dentro de los créditos tampoco cuenta como visto; solo si el video termina de verdad.
+        assertFalse(insideCredentials.isEffectivelyCompleted)
     }
 
     @Test

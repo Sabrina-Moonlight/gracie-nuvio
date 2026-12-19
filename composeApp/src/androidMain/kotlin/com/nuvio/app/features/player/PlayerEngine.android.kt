@@ -670,16 +670,10 @@ private fun ExoPlayerSurface(
     }
 
     fun dispatchExoPlayerSnapshot() {
-<<<<<<< GRACIE
-        val snapshot = exoPlayer.snapshot()
+        val snapshot = exoPlayer.snapshot().withFractionResumeHold(fractionResume)
         if (snapshot.durationMs > 0L && snapshot.positionMs >= 0L) {
             PlaybackDiskCache.onPlayhead(sourceUrl, snapshot.positionMs, snapshot.durationMs)
         }
-||||||| NUVIO-1.1.0-beta.7
-        val snapshot = exoPlayer.snapshot()
-=======
-        val snapshot = exoPlayer.snapshot().withFractionResumeHold(fractionResume)
->>>>>>> NUVIO-1.1.0-beta.9
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }

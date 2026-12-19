@@ -155,17 +155,9 @@ object TraktLibraryRepository {
         _uiState.value = TraktLibraryUiState()
     }
 
-<<<<<<< GRACIE
-||||||| NUVIO-1.1.0-beta.7
-    fun currentListTabs(): List<TraktListTab> = _uiState.value.listTabs
-
-=======
     private fun isCurrent(profileId: Int, generation: Long): Boolean =
         profileId == ProfileRepository.activeProfileId && generation == profileGeneration
 
-    fun currentListTabs(): List<TraktListTab> = _uiState.value.listTabs
-
->>>>>>> NUVIO-1.1.0-beta.9
     fun isInAnyList(itemId: String, itemType: String): Boolean {
         val key = contentKey(itemId, itemType)
         return _uiState.value.membershipByContent[key].orEmpty().isNotEmpty()

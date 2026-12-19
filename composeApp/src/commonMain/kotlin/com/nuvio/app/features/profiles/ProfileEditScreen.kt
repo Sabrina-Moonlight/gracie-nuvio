@@ -365,51 +365,8 @@ fun ProfileEditScreen(
                     isSaving = true
                     createError = null
                     scope.launch {
-<<<<<<< GRACIE
-                        val avatarColorHex = visibleAvatarItem?.bgColor ?: selectedColorHex
-                        if (isNew) {
-                            ProfileRepository.createProfile(
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-                        } else {
-                            ProfileRepository.updateProfile(
-                                profileIndex = currentProfile!!.profileIndex,
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-||||||| NUVIO-1.1.0-beta.7
-                        val avatarColorHex = visibleAvatarItem?.bgColor ?: fallbackColorHex
-                        if (isNew) {
-                            ProfileRepository.createProfile(
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-                        } else {
-                            ProfileRepository.updateProfile(
-                                profileIndex = currentProfile!!.profileIndex,
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-=======
                         val result = try {
-                            val avatarColorHex = visibleAvatarItem?.bgColor ?: fallbackColorHex
+                            val avatarColorHex = visibleAvatarItem?.bgColor ?: selectedColorHex
                             if (isNew) {
                                 ProfileRepository.createProfile(
                                     name = name,
@@ -439,7 +396,6 @@ fun ProfileEditScreen(
                             ProfileCreationResult.Failed -> createError = Res.string.profile_create_failed
                             ProfileCreationResult.LimitReached -> createError = Res.string.profile_create_limit_reached
                             ProfileCreationResult.SignInRequired -> createError = Res.string.profile_create_sign_in_required
->>>>>>> NUVIO-1.1.0-beta.9
                         }
                     }
                 },

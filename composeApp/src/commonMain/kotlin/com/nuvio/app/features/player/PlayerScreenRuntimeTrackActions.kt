@@ -214,10 +214,14 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
     ) {
         emptyList()
     } else {
-        resolvePreferredSubtitleLanguageTargets(
-            preferredSubtitleLanguage = playerSettingsUiState.preferredSubtitleLanguage,
-            secondaryPreferredSubtitleLanguage = playerSettingsUiState.secondaryPreferredSubtitleLanguage,
-            deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
+        // El idioma del último subtítulo elegido a mano va primero; los ajustes quedan de respaldo.
+        withRememberedSubtitleLanguage(
+            targets = resolvePreferredSubtitleLanguageTargets(
+                preferredSubtitleLanguage = playerSettingsUiState.preferredSubtitleLanguage,
+                secondaryPreferredSubtitleLanguage = playerSettingsUiState.secondaryPreferredSubtitleLanguage,
+                deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
+            ),
+            remembered = loadRememberedSubtitleLanguage(rememberedSubtitleSettingsKey(playerSettingsUiState)),
         )
     }
     if (preferredSubtitleSelectionApplied) {

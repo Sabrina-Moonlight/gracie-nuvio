@@ -32,9 +32,18 @@ class LocalCompletionThresholdTest {
     fun `a stop between the two bars stays in progress`() {
         val threshold = localCompletionThresholdFor(96.0)
 
+        // Gracie: salirse cerca del final nunca cuenta como visto; solo si el video termina (isEnded).
         assertFalse(complete(position = 5_520_000L, threshold = threshold))
-        assertTrue(complete(position = 5_760_000L, threshold = threshold))
-        assertTrue(complete(position = 5_520_000L, threshold = null))
+        assertFalse(complete(position = 5_760_000L, threshold = threshold))
+        assertFalse(complete(position = 5_520_000L, threshold = null))
+        assertTrue(
+            isProgressComplete(
+                positionMs = 5_999_000L,
+                durationMs = 6_000_000L,
+                isEnded = true,
+                completionFraction = threshold,
+            ),
+        )
     }
 
     private fun complete(position: Long, threshold: Double?): Boolean = isProgressComplete(

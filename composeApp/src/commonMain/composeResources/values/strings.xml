@@ -2524,13 +2524,10 @@
     <string name="subtitle_shadow_size">Shadow size</string>
     <string name="subtitle_outline_width">Outline width</string>
     <string name="subtitle_reset_appearance">Reset appearance</string>
-<<<<<<< GRACIE
     <string name="compose_auth_restore_backup">Restore backup</string>
     <string name="settings_backup_restart_title">Restart required</string>
     <string name="settings_backup_restart_message">The backup was restored. The app needs to restart to apply the changes correctly.</string>
     <string name="settings_backup_restart_confirm">Restart</string>
-||||||| NUVIO-1.1.0-beta.7
-=======
     <string name="rewatch_prompt_subtitle">Start a rewatch session on Simkl?</string>
     <string name="episode_mark_rewatched">Mark as rewatched</string>
     <string name="episode_mark_not_rewatched">Mark as not rewatched</string>
@@ -2540,7 +2537,6 @@
     <string name="detail_rewatch_too_soon">Simkl did not record this rewatch: the episode was watched less than 48 hours ago.</string>
     <string name="detail_rewatch_not_recorded">Simkl did not record this rewatch.</string>
     <string name="detail_rewatch_update_failed">Could not update the rewatch on Simkl.</string>
->>>>>>> NUVIO-1.1.0-beta.9
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today">Today</string>
     <string name="calendar_tomorrow">Tomorrow</string>
@@ -2563,4 +2559,13 @@
     </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
     <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
+    <string name="cw_airs_today_short">Today</string>
+    <string name="cw_airs_tomorrow_short">Tomorrow</string>
+    <plurals name="cw_airs_in_days_short">
+        <item quantity="one">In %1$d Day</item>
+        <item quantity="other">In %1$d Days</item>
+    </plurals>
+    <string name="cw_airs_date_short">%1$s</string>
+    <string name="player_torrent_connecting_peers">Connecting to peers…</string>
+    <string name="settings_content_discovery_section_home">HOME</string>
 </resources>

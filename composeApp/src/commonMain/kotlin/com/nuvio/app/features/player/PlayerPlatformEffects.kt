@@ -63,16 +63,10 @@ fun rememberPlayerGestureController(
             onDispose {}
         }
     }
-<<<<<<< GRACIE
     DisposableEffect(controller) {
         onDispose { VolumeBoost.resetSession() } // Nuvio RS: volume boost lasts one session
     }
-    return remember(controller) {
-||||||| NUVIO-1.1.0-beta.7
-    return remember(controller) {
-=======
     return remember(controller, rememberBrightness) {
->>>>>>> NUVIO-1.1.0-beta.9
         object : PlayerGestureController by controller {
             override fun setBrightness(level: Float): Float? {
                 if (!level.isFinite()) return null

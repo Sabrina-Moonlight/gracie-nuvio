@@ -57,23 +57,10 @@ fun isProgressComplete(
     completionFraction: Double? = null,
 ): Boolean {
     if (isShortPlaceholderDuration(durationMs)) return false
-<<<<<<< GRACIE
     // Gracie: solo cuenta como visto si el video termina de verdad.
     // Si te sales con pocos minutos por delante, se guarda la posición.
+    // (`completionFraction` de Nuvio se acepta pero no cambia esta regla.)
     return isEnded
-||||||| NUVIO-1.1.0-beta.7
-    if (isEnded) return true
-    if (durationMs <= 0L) return false
-
-    val watchedFraction = positionMs.toDouble() / durationMs.toDouble()
-    return watchedFraction >= CompletionThresholdFraction
-=======
-    if (isEnded) return true
-    if (durationMs <= 0L) return false
-
-    val watchedFraction = positionMs.toDouble() / durationMs.toDouble()
-    return watchedFraction >= (completionFraction ?: CompletionThresholdFraction)
->>>>>>> NUVIO-1.1.0-beta.9
 }
 
 /**

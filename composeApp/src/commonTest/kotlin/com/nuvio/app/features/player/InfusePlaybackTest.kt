@@ -55,11 +55,6 @@ class InfusePlaybackTest {
     }
 
     @Test
-<<<<<<< GRACIE
-    fun leavingNearTheEndKeepsProgressWithoutMarkingWatched() {
-||||||| NUVIO-1.1.0-beta.7
-    fun knownDurationUsesExistingCompletionThreshold() {
-=======
     fun startPositionSurvivesAppRestart() {
         val launch = Url(callbacks().prepare(request))
         val restored = callbacks()
@@ -78,8 +73,7 @@ class InfusePlaybackTest {
     }
 
     @Test
-    fun knownDurationUsesExistingCompletionThreshold() {
->>>>>>> NUVIO-1.1.0-beta.9
+    fun leavingNearTheEndKeepsProgressWithoutMarkingWatched() {
         val callbacks = callbacks()
         val launch = Url(callbacks.prepare(request))
         callbacks.handleUrl(success(launch, "3300"))

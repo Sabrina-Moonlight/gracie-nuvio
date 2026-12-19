@@ -5,6 +5,6 @@
     <string name="autosync_retry_failed">Couldn’t try another reference. Current timing kept.</string>
     <string name="autosync_retry_trying">Trying another reference…</string>
     <string name="autosync_retry_updated">AutoSync updated. Try again if timing is still off.</string>
-    <string name="autosync_toast_retry_none">Auto Sync • No better reference found</string>
-    <string name="autosync_toast_retry_synced">Auto Sync • Synced to another reference</string>
+    <string name="autosync_toast_retry_none">No better reference</string>
+    <string name="autosync_toast_retry_synced">Synced to another reference</string>
 </resources>

@@ -201,14 +201,8 @@ object WatchingActions {
             videoId = item.videoId,
             parentMetaId = item.parentMetaId,
         )
-<<<<<<< GRACIE
         ContentPlaybackCacheCleaner.clearForContinueWatchingItem(item)
-        if (!item.parentMetaType.isSeriesLikeType()) return
-||||||| NUVIO-1.1.0-beta.7
-        if (!item.parentMetaType.isSeriesLikeType()) return
-=======
         if (!item.parentMetaType.isEpisodicType()) return
->>>>>>> NUVIO-1.1.0-beta.9
         actionScope.launch {
             MetaDetailsRepository.fetch(type = item.parentMetaType, id = item.parentMetaId)
                 ?.let { meta -> reconcileSeriesWatchedState(meta) }
