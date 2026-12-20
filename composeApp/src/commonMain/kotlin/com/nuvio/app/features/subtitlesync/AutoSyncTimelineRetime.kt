@@ -132,6 +132,24 @@ internal object AutoSyncTimelineRetimer {
     private const val DRIFT_MAX_COVERAGE_LOSS = 0.03
     private const val DRIFT_MAX_COST_INCREASE = 0.15
 
+    // Gracie: curva de deriva a tramos. Cuando la deriva no es una recta (el ajuste de arriba no
+    // pasa sus filtros), el desfase fijo dejaba el final del capitulo corrido unos segundos. Aqui
+    // el desfase se mide en las coincidencias, se resume en puntos cada ~90 s y los subtitulos
+    // siguen la curva entre ellos. Solo se aplica si mejora claramente al desfase fijo.
+    private const val CURVE_MIN_ANCHORS = 8
+    private const val CURVE_NEIGHBOUR_RADIUS = 3
+    private const val CURVE_OUTLIER_MS = 1_500.0
+    private const val CURVE_MAX_DEVIATION_MS = 12_000.0
+    private const val CURVE_KNOT_SPAN_MS = 90_000.0
+    private const val CURVE_MIN_KNOT_ANCHORS = 3
+    private const val CURVE_MIN_KNOTS = 3
+    private const val CURVE_MIN_SPAN_MS = 180_000.0
+    private const val CURVE_MIN_DEVIATION_MS = 350.0
+    private const val CURVE_FIT_IMPROVEMENT_RATIO = 0.80
+
+    // Pendiente minima entre dos puntos: por debajo de esto los subtitulos cambiarian de orden.
+    private const val CURVE_MIN_SLOPE = -0.5
+
     private val groupShapes = arrayOf(
         GroupShape(referenceCount = 1, targetCount = 1),
         GroupShape(referenceCount = 1, targetCount = 2),
@@ -2109,8 +2127,8 @@ internal object AutoSyncTimelineRetimer {
         cancellationCheck: (() -> Unit)?,
     ): AutoSyncTimelineRetimeResult {
         val uniform = finalized.withValidatedDelayOnlyCues(target = target, alignment = alignment)
-        val fit = fitDriftTransform(reference, target, finalized) ?: return uniform
-        if (fit.isWorthCorrecting()) {
+        val fit = fitDriftTransform(reference, target, finalized)
+        if (fit != null && fit.isWorthCorrecting()) {
             reseedWithFit(
                 reference = reference,
                 target = target,
@@ -2120,7 +2138,124 @@ internal object AutoSyncTimelineRetimer {
                 cancellationCheck = cancellationCheck,
             )?.let { return it }
         }
+        // Gracie: la deriva no es una recta: seguirla con una curva en vez de un desfase fijo.
+        val curved = buildShiftCurveCues(
+            reference = reference,
+            target = target,
+            groups = finalized.groups,
+            uniformOffsetMs = alignment.offsetMs,
+        )
+        if (curved != null) {
+            return uniform.copy(
+                cues = curved,
+                alignmentSource = uniform.alignmentSource + "+curve",
+            )
+        }
         return uniform
+    }
+
+    private class ShiftKnot(val xMs: Double, val shiftMs: Double)
+
+    /**
+     * Cues placed on a piecewise-linear shift curve measured from the matched groups, or null
+     * when a single offset already explains them (or the evidence is too thin or inconsistent).
+     * Every cue keeps its own duration; only its start moves along the curve. Unmatched cues
+     * follow the curve too, so credits or songs do not fall back to the fixed offset.
+     */
+    internal fun buildShiftCurveCues(
+        reference: List<SubtitleSyncCue>,
+        target: List<SubtitleSyncCue>,
+        groups: List<AutoSyncCueGroup>,
+        uniformOffsetMs: Double,
+    ): List<AutoSyncRetimedCue>? {
+        var usable = groups.filter { it.referenceCount == 1 && it.targetCount == 1 }
+        if (usable.size < CURVE_MIN_ANCHORS) usable = groups
+        if (usable.size < CURVE_MIN_ANCHORS) return null
+
+        // Each anchor: (target start, shift that puts it on its reference start).
+        val anchors = usable.mapNotNull { group ->
+            val targetCue = target.getOrNull(group.targetStartIndex) ?: return@mapNotNull null
+            val referenceCue = reference.getOrNull(group.referenceStartIndex) ?: return@mapNotNull null
+            doubleArrayOf(
+                targetCue.startTimeMs.toDouble(),
+                (referenceCue.startTimeMs - targetCue.startTimeMs).toDouble(),
+            )
+        }.sortedBy { it[0] }
+        if (anchors.size < CURVE_MIN_ANCHORS) return null
+
+        // A mismatched group is far from the typical shift, or from its own neighbours.
+        val centre = sortedMedian(DoubleArray(anchors.size) { anchors[it][1] })
+        val plausible = anchors.filter { abs(it[1] - centre) <= CURVE_MAX_DEVIATION_MS }
+        if (plausible.size < CURVE_MIN_ANCHORS) return null
+        val kept = ArrayList<DoubleArray>(plausible.size)
+        for (index in plausible.indices) {
+            val from = max(0, index - CURVE_NEIGHBOUR_RADIUS)
+            val to = min(plausible.size, index + CURVE_NEIGHBOUR_RADIUS + 1)
+            val local = sortedMedian(DoubleArray(to - from) { plausible[from + it][1] })
+            if (abs(plausible[index][1] - local) <= CURVE_OUTLIER_MS) kept += plausible[index]
+        }
+        if (kept.size < CURVE_MIN_ANCHORS) return null
+
+        // One knot per ~90 s of the subtitle: the median position and shift of its anchors.
+        val firstX = kept.first()[0]
+        fun binOf(anchor: DoubleArray): Int = ((anchor[0] - firstX) / CURVE_KNOT_SPAN_MS).toInt()
+        val knots = ArrayList<ShiftKnot>()
+        var begin = 0
+        while (begin < kept.size) {
+            val bin = binOf(kept[begin])
+            var end = begin
+            while (end < kept.size && binOf(kept[end]) == bin) end++
+            if (end - begin >= CURVE_MIN_KNOT_ANCHORS) {
+                knots += ShiftKnot(
+                    xMs = sortedMedian(DoubleArray(end - begin) { kept[begin + it][0] }),
+                    shiftMs = sortedMedian(DoubleArray(end - begin) { kept[begin + it][1] }),
+                )
+            }
+            begin = end
+        }
+        if (knots.size < CURVE_MIN_KNOTS) return null
+        if (knots.last().xMs - knots.first().xMs < CURVE_MIN_SPAN_MS) return null
+        // The offset is really constant: leave it alone.
+        if (knots.maxOf { abs(it.shiftMs - uniformOffsetMs) } < CURVE_MIN_DEVIATION_MS) return null
+        for (index in 1 until knots.size) {
+            val dx = knots[index].xMs - knots[index - 1].xMs
+            if (dx <= 0.0) return null
+            if ((knots[index].shiftMs - knots[index - 1].shiftMs) / dx < CURVE_MIN_SLOPE) return null
+        }
+
+        fun shiftAt(xMs: Double): Double {
+            if (xMs <= knots.first().xMs) return knots.first().shiftMs
+            if (xMs >= knots.last().xMs) return knots.last().shiftMs
+            var upper = 1
+            while (knots[upper].xMs < xMs) upper++
+            val a = knots[upper - 1]
+            val b = knots[upper]
+            return a.shiftMs + (b.shiftMs - a.shiftMs) * (xMs - a.xMs) / (b.xMs - a.xMs)
+        }
+
+        // The curve must explain the anchors clearly better than the fixed offset does.
+        val curveResiduals = DoubleArray(kept.size) { abs(kept[it][1] - shiftAt(kept[it][0])) }
+        curveResiduals.sort()
+        val constantResiduals = DoubleArray(kept.size) { abs(kept[it][1] - uniformOffsetMs) }
+        constantResiduals.sort()
+        if (
+            sortedPercentile(curveResiduals, 0.90) >
+            sortedPercentile(constantResiduals, 0.90) * CURVE_FIT_IMPROVEMENT_RATIO
+        ) {
+            return null
+        }
+
+        return target.map { cue ->
+            val shift = shiftAt(cue.startTimeMs.toDouble()).roundToLong()
+            val start = (cue.startTimeMs + shift).coerceAtLeast(0L)
+            val end = (cue.endTimeMs + shift).coerceAtLeast(start + 1L)
+            AutoSyncRetimedCue(
+                originalStartTimeMs = cue.startTimeMs,
+                originalEndTimeMs = cue.endTimeMs,
+                startTimeMs = start,
+                endTimeMs = end,
+            )
+        }
     }
 
     private fun correctActivityDrift(
@@ -2592,7 +2727,28 @@ internal fun AutoSyncTimelineRetimeResult.maxAlignmentShiftMs(): Double {
     fun shiftAt(timeMs: Long): Double =
         abs((alignmentScale - 1.0) * timeMs + alignmentInterceptMs)
     val first = cues.firstOrNull()?.originalStartTimeMs ?: return abs(alignmentInterceptMs)
-    return max(shiftAt(first), shiftAt(cues.last().originalStartTimeMs))
+    val transformShiftMs = max(shiftAt(first), shiftAt(cues.last().originalStartTimeMs))
+    return max(transformShiftMs, robustCueShiftMs())
+}
+
+/**
+ * Gracie: cuanto se mueven de verdad los subtitulos (mediana de 9 en 9, para que una linea suelta
+ * no cuente). Con una curva de deriva la recta de arriba no lo ve, y la tolerancia descartaria
+ * la correccion.
+ */
+private fun AutoSyncTimelineRetimeResult.robustCueShiftMs(): Double {
+    var worst = 0.0
+    for (index in cues.indices) {
+        val from = max(0, index - 4)
+        val to = min(cues.size, index + 5)
+        val window = DoubleArray(to - from) {
+            val cue = cues[from + it]
+            (cue.startTimeMs - cue.originalStartTimeMs).toDouble()
+        }
+        window.sort()
+        worst = max(worst, abs(window[window.size / 2]))
+    }
+    return worst
 }
 
 private const val TRANSFORM_DISAGREEMENT_MS = 300.0
