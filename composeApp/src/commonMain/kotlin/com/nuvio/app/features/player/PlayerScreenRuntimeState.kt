@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
 import com.nuvio.app.features.addons.AddonsUiState
-import com.nuvio.app.features.autosync.AutoSyncOverride
+import com.nuvio.app.features.subtitlesync.AutoSyncOverride
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
 import com.nuvio.app.features.details.MetaScreenSettingsUiState

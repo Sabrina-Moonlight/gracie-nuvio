@@ -101,17 +101,9 @@ internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
         runtime: Int?,
         source: String,
     ): WatchProgressEntry {
-<<<<<<< GRACIE
-        // MDBList only knows the show's runtime, not this episode's. Episodes stay percent-only
-        // (duration 0) so the card shows no wrong "min left" and the player resumes at the
-        // percent of the real duration instead of a position past the end.
-        val duration = if (type == MdbListItemType.EPISODE) 0L
-        else (runtime ?: media.runtimeMinutes ?: 0).toLong() * 60_000L
-||||||| NUVIO-1.1.0-beta.9
-        val duration = (runtime ?: media.runtimeMinutes ?: 0).toLong() * 60_000L
-=======
+        // Gracie: la duración del programa completo no sirve para un episodio. Sin la del propio
+        // episodio queda en 0 (solo porcentaje), sin "min restantes" falsos.
         val duration = (runtime ?: media.runtimeMinutes.takeIf { type == MdbListItemType.MOVIE } ?: 0).toLong() * 60_000L
->>>>>>> NUVIO-1.1.0-beta.10
         return WatchProgressEntry(
             contentType = type.contentType,
             parentMetaId = media.ids.contentId,

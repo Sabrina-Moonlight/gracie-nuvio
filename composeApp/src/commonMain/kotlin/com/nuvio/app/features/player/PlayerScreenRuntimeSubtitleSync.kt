@@ -1,9 +1,9 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.core.ui.NuvioToastController
-import com.nuvio.app.features.autosync.AutoSyncOverride
-import com.nuvio.app.features.autosync.AutoSyncPlayerController
-import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
+import com.nuvio.app.features.subtitlesync.AutoSyncOverride
+import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
+import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_subtitles_turned_off
@@ -55,7 +55,9 @@ internal fun PlayerScreenRuntime.selectBuiltInSubtitleByUser(index: Int) {
     selectedSubtitleIndex = index
     selectedAddonSubtitleId = null
     useCustomSubtitles = false
-    persistInternalSubtitlePreference(subtitleTracks.firstOrNull { it.index == index })
+    val chosenTrack = subtitleTracks.firstOrNull { it.index == index }
+    persistInternalSubtitlePreference(chosenTrack)
+    rememberSubtitleLanguageChoice(chosenTrack?.language, rememberedSubtitleSettingsKey(playerSettingsUiState))
     if (wasCustom) {
         playerController?.clearExternalSubtitleAndSelect(index)
     } else {
@@ -71,6 +73,7 @@ internal fun PlayerScreenRuntime.selectAddonSubtitleByUser(addon: AddonSubtitle)
     useCustomSubtitles = true
     preferredSubtitleSelectionApplied = true
     persistAddonSubtitlePreference(addon)
+    rememberSubtitleLanguageChoice(addon.language, rememberedSubtitleSettingsKey(playerSettingsUiState))
     attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
     if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
 }

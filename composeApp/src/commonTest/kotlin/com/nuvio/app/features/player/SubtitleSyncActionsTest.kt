@@ -1,8 +1,8 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.features.autosync.AutoSyncOverride
-import com.nuvio.app.features.autosync.AutoSyncState
-import com.nuvio.app.features.autosync.AutoSyncVia
+import com.nuvio.app.features.subtitlesync.AutoSyncOverride
+import com.nuvio.app.features.subtitlesync.AutoSyncState
+import com.nuvio.app.features.subtitlesync.AutoSyncVia
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
