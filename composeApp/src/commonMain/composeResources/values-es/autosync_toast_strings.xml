@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="autosync_label_synced">Autosync</string>
+    <string name="subtitle_sync_panel_title">Sincronizar subtítulos</string>
+    <string name="subtitle_sync_force_audio">Sincronizar con el audio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignorar los subtítulos incluidos y ajustar este subtítulo a los diálogos</string>
+    <string name="subtitle_sync_use_embedded">Sincronizar con los subtítulos incluidos</string>
+    <string name="subtitle_sync_use_embedded_desc">Volver al ajuste hecho con los subtítulos del video</string>
+    <string name="subtitle_sync_disable">Desactivar sincronización automática</string>
+    <string name="subtitle_sync_disable_desc">Mostrar este subtítulo con sus tiempos originales</string>
+    <string name="subtitle_sync_enable">Activar sincronización automática</string>
+    <string name="subtitle_sync_enable_desc">Sincronizar este subtítulo de nuevo</string>
+    <string name="subtitle_sync_stat_source">Sincronizado con</string>
+    <string name="subtitle_sync_source_embedded">Subtítulos incluidos</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Desfase actual</string>
+    <string name="subtitle_sync_stat_offset_kept">Desfase medido (no aplicado)</string>
+    <string name="subtitle_sync_stat_speed">Corrección de velocidad</string>
+    <string name="subtitle_sync_stat_segments">Partes con desfases distintos</string>
+    <string name="subtitle_sync_stat_coverage">Líneas coincidentes</string>
+    <string name="subtitle_sync_stat_user_delay">Tu retraso</string>
+    <string name="player_subtitles_turned_on">Subtítulos activados</string>
+    <string name="player_subtitles_turned_off">Subtítulos desactivados</string>
 </resources>
