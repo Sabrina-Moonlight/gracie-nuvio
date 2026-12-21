@@ -478,6 +478,7 @@ internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     }
 }
 
+<<<<<<< GRACIE
 internal const val UnfinishedScrobbleMaxPercent = 79f
 
 internal fun capUnfinishedScrobblePercent(
@@ -485,6 +486,14 @@ internal fun capUnfinishedScrobblePercent(
     isEnded: Boolean,
 ): Float = if (isEnded) progressPercent else progressPercent.coerceAtMost(UnfinishedScrobbleMaxPercent)
 
+||||||| NUVIO-1.1.0-beta.9
+=======
+internal fun PlayerScreenRuntime.emitBackgroundStopScrobble() {
+    if (currentPlaybackProgressPercent() < TRACKING_COMPLETION_BAR_PERCENT.toFloat()) return
+    emitStopScrobbleForCurrentProgress()
+}
+
+>>>>>>> NUVIO-1.1.0-beta.10
 /**
  * The stop of a playback that reached its natural end.
  *
@@ -698,7 +707,7 @@ internal fun PlayerScreenRuntime.saveWatchProgressOnBackground() {
  * finished by either of them, and neither of them takes the tolerance off a second time.
  */
 internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
-    contentEndIntervals.contentEndPercent(playbackSnapshot.durationMs)
+    contentEndMarkerIntervals().contentEndPercent(playbackSnapshot.durationMs)
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {

@@ -3,6 +3,7 @@ package com.nuvio.app.features.mdblist
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.watchedItemKeys
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
+import com.nuvio.app.features.watchprogress.WatchProgressSourceMdbListPlayback
 
 internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
     private val mediaIndex = MdbListMediaIndex(snapshot)
@@ -19,11 +20,11 @@ internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
         .flatMap { aliases -> aliases.map { it to aliases } }.toMap()
     val progress = snapshot.playback.filter { session ->
         val watched = historyByKey["${session.type}:${session.media.ids.key}:${session.season ?: -1}:${session.episode ?: -1}"]
-        session.progress < COMPLETION_PERCENT && !isHidden(session.media.ids.contentId, session.season) &&
+        !isHidden(session.media.ids.contentId, session.season) &&
             (watched == null || mdbListTimestamp(session.updatedAt) > mdbListTimestamp(watched.watchedAt))
     }.map { session ->
         entry(session.type, session.media, session.season, session.episode, session.episodeTitle,
-            session.progress, session.updatedAt, session.runtimeMinutes, "mdblist_playback")
+            session.progress, session.updatedAt, session.runtimeMinutes, WatchProgressSourceMdbListPlayback)
     }.groupBy { Triple(it.parentMetaId, it.seasonNumber, it.episodeNumber) }
         .map { (_, entries) -> entries.maxBy(WatchProgressEntry::lastUpdatedEpochMs) }
         .sortedByDescending(WatchProgressEntry::lastUpdatedEpochMs)
@@ -100,11 +101,17 @@ internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
         runtime: Int?,
         source: String,
     ): WatchProgressEntry {
+<<<<<<< GRACIE
         // MDBList only knows the show's runtime, not this episode's. Episodes stay percent-only
         // (duration 0) so the card shows no wrong "min left" and the player resumes at the
         // percent of the real duration instead of a position past the end.
         val duration = if (type == MdbListItemType.EPISODE) 0L
         else (runtime ?: media.runtimeMinutes ?: 0).toLong() * 60_000L
+||||||| NUVIO-1.1.0-beta.9
+        val duration = (runtime ?: media.runtimeMinutes ?: 0).toLong() * 60_000L
+=======
+        val duration = (runtime ?: media.runtimeMinutes.takeIf { type == MdbListItemType.MOVIE } ?: 0).toLong() * 60_000L
+>>>>>>> NUVIO-1.1.0-beta.10
         return WatchProgressEntry(
             contentType = type.contentType,
             parentMetaId = media.ids.contentId,
@@ -120,7 +127,7 @@ internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
             durationMs = duration,
             lastUpdatedEpochMs = mdbListTimestamp(timestamp),
             progressPercent = percent,
-            isCompleted = percent >= COMPLETION_PERCENT,
+            isCompleted = source != WatchProgressSourceMdbListPlayback && percent >= COMPLETION_PERCENT,
             source = source,
             trackingProviderId = "mdblist",
             trackingProviderItemId = media.ids.mdblist?.let { "mdblist:$it" },

@@ -1,7 +1,16 @@
 package com.nuvio.app.features.player
 
+<<<<<<< GRACIE
 import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
 import com.nuvio.app.features.subtitlesync.AutoSyncSubtitleCandidate
+||||||| NUVIO-1.1.0-beta.9
+import com.nuvio.app.features.autosync.AutoSyncPlayerController
+import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
+=======
+import com.nuvio.app.features.autosync.AutoSyncOverride
+import com.nuvio.app.features.autosync.AutoSyncPlayerController
+import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
+>>>>>>> NUVIO-1.1.0-beta.10
 
 internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
@@ -39,4 +48,8 @@ internal fun PlayerEngineController.setAutoSyncAppliedListener(
     listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
 ) {
     (this as? AutoSyncPlayerController)?.setAutoSyncAppliedListener(listener)
+}
+
+internal fun PlayerEngineController.setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) {
+    (this as? AutoSyncPlayerController)?.setAutoSyncOverrides(overrides)
 }
