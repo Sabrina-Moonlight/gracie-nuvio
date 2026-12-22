@@ -520,7 +520,9 @@ internal class AudioSyncTracker(
         private const val MIN_SPEECH_SECONDS = 12.0
         const val ACCEPT_PROMINENCE = 0.12
         private const val STABLE_SHIFT_TOLERANCE_MS = 250.0
-        private const val JUMP_THRESHOLD_MS = 1_000.0
+        // Gracie: antes 1 s. Un desfase de 0,4 a 1 s ya se nota y nunca se corregia (el ajuste fino solo
+        // mueve unos 40 ms y promedia todo el tramo). Se confirma igual con dos mediciones seguidas.
+        private const val JUMP_THRESHOLD_MS = 400.0
         private const val REFINE_RANGE_MS = 1_500.0
         private const val REFINE_MIN_PROMINENCE = 0.05
         private const val REFINE_MIN_MOVEMENT_MS = 40.0
