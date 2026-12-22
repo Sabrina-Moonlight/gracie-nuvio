@@ -1,9 +1,6 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.core.ui.NuvioToastController
-import com.nuvio.app.features.subtitlesync.AutoSyncOverride
-import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
-import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_subtitles_turned_off
@@ -14,34 +11,6 @@ import org.jetbrains.compose.resources.getString
 internal sealed interface SubtitleBeforeToggleOff {
     data class Internal(val index: Int) : SubtitleBeforeToggleOff
     data class Addon(val subtitle: AddonSubtitle) : SubtitleBeforeToggleOff
-}
-
-internal fun PlayerScreenRuntime.openSubtitleSyncPanel(subtitle: AddonSubtitle) {
-    val controller = playerController as? AutoSyncPlayerController ?: return
-    AutoSyncPreferencesRepository.ensureLoaded()
-    if (!AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) return
-    if (selectedAddonSubtitle?.url != subtitle.url) return
-    subtitleSyncPanel = SubtitleSyncPanelState(
-        subtitleUrl = subtitle.url,
-        audioSyncAvailable = controller.canSyncToAudio(subtitle.url),
-        override = autoSyncOverrides[subtitle.url],
-    )
-}
-
-internal fun PlayerScreenRuntime.applySubtitleSyncAction(action: SubtitleSyncAction) {
-    val panel = subtitleSyncPanel ?: return
-    subtitleSyncPanel = null
-    val url = panel.subtitleUrl
-    when (action) {
-        SubtitleSyncAction.DISABLE -> autoSyncOverrides[url] = AutoSyncOverride.DISABLED
-        SubtitleSyncAction.FORCE_AUDIO -> autoSyncOverrides[url] = AutoSyncOverride.AUDIO
-        SubtitleSyncAction.USE_EMBEDDED,
-        SubtitleSyncAction.ENABLE,
-        -> autoSyncOverrides.remove(url)
-    }
-    playerController?.setAutoSyncOverrides(autoSyncOverrides.toMap())
-    if (selectedAddonSubtitle?.url != url) return
-    attachSelectedAddonSubtitleWithAutoSync(url)
 }
 
 internal fun PlayerScreenRuntime.selectBuiltInSubtitleByUser(index: Int) {

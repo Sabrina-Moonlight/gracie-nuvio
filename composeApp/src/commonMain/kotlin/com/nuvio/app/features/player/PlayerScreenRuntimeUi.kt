@@ -728,7 +728,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         subtitleAutoSyncState = subtitleAutoSyncState,
         onBuiltInSubtitleTrackSelected = { index -> selectBuiltInSubtitleByUser(index) },
         onAddonSubtitleSelected = { addon -> selectAddonSubtitleByUser(addon) },
-        onAddonSubtitleLongPress = { addon -> openSubtitleSyncPanel(addon) },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
                 PlayerSettingsRepository.setAssSubtitleStyle(style)
@@ -742,7 +741,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onAutoSyncCueSelected = { cue -> applySubtitleAutoSyncCue(cue) },
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
         onSubtitleModalDismissed = {
-            subtitleSyncPanel = null
             showSubtitleModal = false
         },
         showVideoSettingsModal = showVideoSettingsModal,
@@ -855,16 +853,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             submitIntroSegmentType = "intro"
             showSubmitIntroModal = false
         },
-    )
-    LaunchedEffect(showSubtitleModal) {
-        if (!showSubtitleModal) subtitleSyncPanel = null
-    }
-    SubtitleSyncPanel(
-        panel = subtitleSyncPanel.takeIf { showSubtitleModal },
-        positionMs = displayedPositionMs,
-        userDelayMs = subtitleDelayMs,
-        onAction = { action -> applySubtitleSyncAction(action) },
-        onDismiss = { subtitleSyncPanel = null },
     )
     StreamInfoOverlay(
         visible = showStreamInfo,

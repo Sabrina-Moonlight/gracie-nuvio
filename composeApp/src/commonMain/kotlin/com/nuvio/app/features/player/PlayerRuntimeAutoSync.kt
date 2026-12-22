@@ -20,7 +20,6 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
         videoId = activeVideoId?.takeIf { it.isNotBlank() },
     )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
-    controller.setAutoSyncOverrides(autoSyncOverrides.toMap())
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
         selectedAddonSubtitleId = appliedSubtitle?.selectionKey ?: subtitleUrl
