@@ -1197,11 +1197,14 @@ internal class AudioSubtitleSyncController(
     }
 
     private fun align(current: Session, positionMs: Long) {
-        // Recognition maintains a confirmed mapping (including steps between parts of the film).
-        if (current.maintainedByRecognition) return
+        // Gracie: el reconocimiento mantiene el ajuste confirmado (incluidos los saltos grandes entre partes),
+        // pero ignora desfases lentos y pequenos (< 300-600 ms). Por eso el vigilante de audio sigue
+        // corriendo tambien con reconocimiento y aqui solo se aceptan sus correcciones (salto / afinado).
+        val byRecognition = current.maintainedByRecognition
         val startedAt = SystemClock.elapsedRealtime()
         val outcome = current.tracker.update(timeline, positionMs)
         if (session !== current) return
+        if (byRecognition && outcome !is AudioSyncTracker.Outcome.Jumped && outcome !is AudioSyncTracker.Outcome.Refined) return
         val elapsed = SystemClock.elapsedRealtime() - startedAt
         when (outcome) {
             is AudioSyncTracker.Outcome.Provisional -> {
