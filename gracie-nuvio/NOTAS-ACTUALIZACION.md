@@ -64,3 +64,8 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - **Trampa de textos:** Nuvio y Gracie tienen cada uno un `audio_sync_strings.xml` (mismo nombre, distinto contenido). El workflow se quedó con el de Gracie y se perdieron los `audio_sync_setting_*`, `audio_sync_model_*`, `audio_sync_sampling_*` y `licenses_attributions_audio_sync_*` de Nuvio. Se recrearon en `audio_sync_nuvio_strings.xml` (values y values-es). Tras cada actualización compara los `Res.string.X` usados con los definidos.
 - Seek Preview: no reapareció. Idiomas: sin `uk`/`zh` nuevos.
 - Se devolvió `showFileSizeBadgesSnapshot` (la usa usenet).
+
+## Qué pasó en 1.1.0-beta.10 → 1.1.0-beta.11
+- 2 choques, ambos de idiomas (`AppLanguage.kt`, `locale_config.xml`): se dejan solo `en` y `es`.
+- Nuvio añadió `values-sl` y el workflow lo trajo: se borró. El arreglo del workflow (no traer idiomas nuevos) se entregó aparte.
+- Tests nuevos de Nuvio usaban `setTorboxApiKey` (quitado): ahora usan `setProviderApiKey("torbox", …)`.
