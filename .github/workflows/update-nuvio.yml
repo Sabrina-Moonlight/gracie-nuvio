@@ -160,13 +160,19 @@ jobs:
               dst = os.path.join(REPO, k); os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
               shutil.copy2(os.path.join(src_root, k), dst)
 
+          # Idiomas: una carpeta values-xx que Gracie no tiene no se trae, aunque sea nueva en Nuvio
+          LANG = re.compile(r"(.*/(?:composeResources|res)/values-(?:[a-z]{2,3}(?:-r[A-Z]{2})?|b\+[^/]+))/")
+          def new_lang(k):
+              m = LANG.match(k)
+              return bool(m) and not any(x.startswith(m.group(1) + "/") for x in G)
+
           R = collections.defaultdict(list)
           for k in sorted(set(O) | set(N) | set(G)):
               o, n, g = O.get(k), N.get(k), G.get(k)
               if n == g: continue
               if o is None:
                   if g is None:
-                      if in_removed(k): R["skip_nuevo"].append(k)
+                      if in_removed(k) or new_lang(k): R["skip_nuevo"].append(k)
                       else: put(k, NEW); R["G"].append(k)
                   elif n is None: continue                      # solo de Gracie
                   else: R["choque"].append((k, "añadido por los dos, distinto")); 
