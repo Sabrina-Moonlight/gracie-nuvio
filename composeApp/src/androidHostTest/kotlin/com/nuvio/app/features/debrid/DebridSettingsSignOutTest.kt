@@ -30,7 +30,7 @@ class DebridSettingsSignOutTest {
 
     @Test
     fun signOutForgetsTheApiKeys() {
-        DebridSettingsRepository.setTorboxApiKey("old account")
+        DebridSettingsRepository.setProviderApiKey("torbox", "old account")
         assertEquals("old account", DebridSettingsRepository.uiState.value.torboxApiKey)
 
         PlatformLocalAccountDataCleaner.wipe()
@@ -42,7 +42,7 @@ class DebridSettingsSignOutTest {
 
     @Test
     fun keysStoredAfterSignOutAreLoaded() {
-        DebridSettingsRepository.setTorboxApiKey("old account")
+        DebridSettingsRepository.setProviderApiKey("torbox", "old account")
         PlatformLocalAccountDataCleaner.wipe()
         DebridSettingsRepository.clearLocalState()
 

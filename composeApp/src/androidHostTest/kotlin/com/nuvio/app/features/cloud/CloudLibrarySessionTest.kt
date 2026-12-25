@@ -44,7 +44,7 @@ class CloudLibrarySessionTest {
         DebridSettingsStorage.initialize(context)
         PlatformLocalAccountDataCleaner.initialize(context)
         ProfileRepository.selectProfile(1)
-        DebridSettingsRepository.setTorboxApiKey("first")
+        DebridSettingsRepository.setProviderApiKey("torbox", "first")
         mockkObject(api)
         coEvery { api.listItems(any()) } returns Result.success(listOf(item))
     }
