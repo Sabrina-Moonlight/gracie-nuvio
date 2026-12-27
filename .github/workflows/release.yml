@@ -44,6 +44,9 @@ jobs:
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
         run: |
           if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "::error::Falta el secret DEBUG_KEYSTORE_BASE64 (o esta vacio). Sin el, el APK no se puede instalar como actualizacion. Revisa Settings > Secrets and variables > Actions > Repository secrets."
@@ -75,6 +78,23 @@ jobs:
             echo "MDBList configurado."
           else
             echo "::warning::Falta el secret MDBLIST_CLIENT_ID: MDBList no va a funcionar en este build."
+          fi
+          # Simkl: sin este client id no se puede conectar la cuenta de Simkl.
+          if [ -n "$SIMKL_CLIENT_ID" ]; then
+            printf '\nSIMKL_CLIENT_ID=%s\n' "$SIMKL_CLIENT_ID" >> local.properties
+            echo "Simkl configurado."
+          else
+            echo "::warning::Falta el secret SIMKL_CLIENT_ID: Simkl no va a funcionar en este build."
+          fi
+          # Trakt: hace falta client id y client secret para conectar la cuenta.
+          if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then
+            {
+              printf 'TRAKT_CLIENT_ID=%s\n' "$TRAKT_CLIENT_ID"
+              printf 'TRAKT_CLIENT_SECRET=%s\n' "$TRAKT_CLIENT_SECRET"
+            } >> local.properties
+            echo "Trakt configurado."
+          else
+            echo "::warning::Falta el secret TRAKT_CLIENT_ID o TRAKT_CLIENT_SECRET: Trakt no va a funcionar en este build."
           fi
           echo "Using persistent signing key from secret."
 
