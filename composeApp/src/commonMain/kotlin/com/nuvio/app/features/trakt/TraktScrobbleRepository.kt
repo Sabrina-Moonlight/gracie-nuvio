@@ -12,6 +12,7 @@ import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
+import com.nuvio.app.features.tracking.TrackingSendUnavailableException
 import com.nuvio.app.features.tracking.TrackingScrobbler
 import com.nuvio.app.features.tracking.TrackingSeekScrobblePolicy
 import kotlinx.coroutines.CancellationException
@@ -253,7 +254,8 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         progressPercent: Float,
     ): Boolean {
         if (ProfileRepository.activeProfileId != profileId) return false
-        val headers = authorizedHeaders() ?: return false
+        val headers = authorizedHeaders()
+            ?: throw TrackingSendUnavailableException("Trakt token unavailable")
         if (ProfileRepository.activeProfileId != profileId) return false
         val clampedProgress = progressPercent.coerceIn(0f, 100f)
         if (shouldSkip(profileId, action, item.itemKey, clampedProgress)) return false
@@ -282,7 +284,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
             }
         }
 
-        val attempts = if (action == "stop") maxStopRetries + 1 else 1
+        val attempts = if (action != "start") maxStopRetries + 1 else 1
         var wasSent = false
         var resultAction: String? = null
         for (attempt in 1..attempts) {
@@ -300,7 +302,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                     delay(retryDelayMs * attempt)
                     continue
                 }
-                return false
+                throw TrackingSendUnavailableException("Trakt scrobble $action: no connection")
             }
 
             log.d {
@@ -339,6 +341,10 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                 continue
             }
 
+            if (response.status == 429 || response.status in 500..599) {
+                throw TrackingSendUnavailableException("Trakt scrobble $action: HTTP ${response.status}")
+            }
+
             log.w {
                 "Failed Trakt scrobble $action: HTTP ${response.status} ${response.statusText.ifBlank { "<no-status-text>" }}"
             }
@@ -354,6 +360,18 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
             progress = clampedProgress,
             timestampMs = TraktPlatformClock.nowEpochMs(),
         )
+
+        if (action == "pause") {
+            // La pausa también se anota en la app: al salir después de pausar no llega ningún "stop"
+            // y "Continuar viendo" se quedaba con la posición anterior.
+            runCatching {
+                item.pausedReceipt(clampedProgress, TraktPlatformClock.nowEpochMs())
+                    ?.let { TraktSyncRepository.commit(it) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                log.w { "Failed to commit Trakt scrobble pause: ${error.message}" }
+            }
+        }
 
         if (action == "stop") {
             runCatching { commitStop(item, resultAction, clampedProgress) }

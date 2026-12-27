@@ -201,6 +201,8 @@ internal class PlayerScreenRuntime(
     var hasOpenedScrobbleSessionForCurrentItem by mutableStateOf(false)
     var scrobblePlaybackId by mutableStateOf(0L)
     var scrobbleStartProgressPercent by mutableStateOf<Double?>(null)
+    var lastPausedScrobblePercent: Float? = null
+    internal var lastHandledPlaybackSignals: PlayerSnapshotSignals? = null
     var currentTrackingMedia by mutableStateOf<TrackingMediaReference?>(null)
     var activeAddonPlayerEventTarget: AddonPlayerEventTarget? = null
     var lastAddonPlayerAction: AddonPlayerAction? = null

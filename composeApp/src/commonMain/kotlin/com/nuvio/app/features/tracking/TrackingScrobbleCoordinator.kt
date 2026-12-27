@@ -22,12 +22,19 @@ object TrackingScrobbleCoordinator {
     ): List<TrackingScrobbleFailure> {
         if (profileId != ProfileRepository.activeProfileId) return emptyList()
         TrackingProviderRegistry.ensureLoaded()
+        val scrobblers = TrackingProviderRegistry.connectedScrobblers()
+        val providers = scrobblers
+            .filter { !event.sessionless || it.acceptsSessionlessScrobbles }
+            .map { it.providerId }
+        val sentAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        PendingScrobbleQueue.beforeSend(profileId, action, event, providers, sentAtMs)
         val failures = dispatchTrackingScrobble(
-            scrobblers = TrackingProviderRegistry.connectedScrobblers(),
+            scrobblers = scrobblers,
             profileId = profileId,
             action = action,
             event = event,
         )
+        PendingScrobbleQueue.afterSend(profileId, action, event, providers, failures, sentAtMs)
         failures.forEach { failure ->
             log.w(failure.cause) {
                 "${failure.providerId.storageId} scrobble ${action.wireValue} failed"
@@ -43,12 +50,20 @@ object TrackingScrobbleCoordinator {
     ): List<TrackingScrobbleFailure> {
         if (profileId != ProfileRepository.activeProfileId) return emptyList()
         TrackingProviderRegistry.ensureLoaded()
+        val scrobblers = TrackingProviderRegistry.connectedScrobblers()
+        val providers = scrobblers
+            .filter { it.seekScrobblePolicy == TrackingSeekScrobblePolicy.STOP_AND_RESTART }
+            .filter { !event.sessionless || it.acceptsSessionlessScrobbles }
+            .map { it.providerId }
+        val sentAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        PendingScrobbleQueue.beforeSend(profileId, action, event, providers, sentAtMs)
         val failures = dispatchTrackingSeekScrobble(
-            scrobblers = TrackingProviderRegistry.connectedScrobblers(),
+            scrobblers = scrobblers,
             profileId = profileId,
             action = action,
             event = event,
         )
+        PendingScrobbleQueue.afterSend(profileId, action, event, providers, failures, sentAtMs)
         failures.forEach { failure ->
             log.w(failure.cause) {
                 "${failure.providerId.storageId} seek scrobble ${action.wireValue} failed"

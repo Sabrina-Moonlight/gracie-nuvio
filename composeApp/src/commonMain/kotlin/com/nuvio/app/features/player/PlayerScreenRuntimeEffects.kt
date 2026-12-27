@@ -63,7 +63,7 @@ private const val SKIP_INTERVAL_RESOLVE_TIMEOUT_MS = 4_000L
  * Coarse view of the playback snapshot. The engine publishes a snapshot every 250ms, while the
  * effects below only care about the state flags and about the position at second granularity.
  */
-private data class PlayerSnapshotSignals(
+internal data class PlayerSnapshotSignals(
     val isPlaying: Boolean,
     val isLoading: Boolean,
     val isEnded: Boolean,
@@ -582,55 +582,79 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         snapshotSignals.isEnded,
         snapshotSignals.durationMs,
     ) {
-        ServerPlayback.onPlaybackSnapshot(
-            url = activeSourceUrl,
-            positionMs = playbackSnapshot.positionMs,
-            isPlaying = playbackSnapshot.isPlaying,
-            isLoading = playbackSnapshot.isLoading,
-            isEnded = playbackSnapshot.isEnded,
-        )
-        if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
-            // The end counts as 100%; a stream that died mid-way stops at its real position.
-            flushWatchProgress(
-                TrackingScrobbleAction.STOP,
-                completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
-            )
-            previousIsPlaying = false
-            pendingSeekScrobbleRestart = false
-            return@LaunchedEffect
-        }
-
-        if (previousIsPlaying && !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
-            pendingSeekScrobbleRestart = false
-            flushWatchProgress(TrackingScrobbleAction.PAUSE)
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                emitBackgroundStopScrobble()
-            }
-        }
-
-        if (!previousIsPlaying && playbackSnapshot.isPlaying) {
-            emitAddonPlayerEvent(AddonPlayerAction.START)
-        }
-
-        if (playbackSnapshot.isPlaying && pendingSeekScrobbleRestart) {
-            pendingSeekScrobbleRestart = false
-            if (hasRequestedScrobbleStartForCurrentItem) {
-                emitTrackingSeekScrobbleStart()
-            } else {
-                emitTrackingScrobbleStart()
-            }
-        } else if (!previousIsPlaying && playbackSnapshot.isPlaying) {
-            emitTrackingScrobbleStart()
-        }
-
-        if (!playbackSnapshot.isLoading) {
-            previousIsPlaying = playbackSnapshot.isPlaying
-        }
-        if (playbackSnapshot.isPlaying) {
-            persistPlaybackProgressTick()
-        }
+        handlePlaybackSignals(isInForeground = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
 }
+
+/**
+ * Lo que hay que hacer cuando cambia el estado del video: avisar a Trakt/Simkl/MDBList y guardar.
+ * Con la app en pantalla lo llama el efecto de arriba. En segundo plano Compose deja de recomponer
+ * y ese efecto no corre, así que lo llama [handlePlaybackSignalsInBackground].
+ */
+private fun PlayerScreenRuntime.handlePlaybackSignals(isInForeground: Boolean) {
+    lastHandledPlaybackSignals = playbackSnapshot.toSignals()
+    ServerPlayback.onPlaybackSnapshot(
+        url = activeSourceUrl,
+        positionMs = playbackSnapshot.positionMs,
+        isPlaying = playbackSnapshot.isPlaying,
+        isLoading = playbackSnapshot.isLoading,
+        isEnded = playbackSnapshot.isEnded,
+    )
+    if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+        // The end counts as 100%; a stream that died mid-way stops at its real position.
+        flushWatchProgress(
+            TrackingScrobbleAction.STOP,
+            completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+        )
+        previousIsPlaying = false
+        pendingSeekScrobbleRestart = false
+        return
+    }
+
+    if (previousIsPlaying && !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
+        pendingSeekScrobbleRestart = false
+        flushWatchProgress(TrackingScrobbleAction.PAUSE)
+        if (!isInForeground) {
+            emitBackgroundStopScrobble()
+        }
+    }
+
+    if (!previousIsPlaying && playbackSnapshot.isPlaying) {
+        emitAddonPlayerEvent(AddonPlayerAction.START)
+    }
+
+    if (playbackSnapshot.isPlaying && pendingSeekScrobbleRestart) {
+        pendingSeekScrobbleRestart = false
+        if (hasRequestedScrobbleStartForCurrentItem) {
+            emitTrackingSeekScrobbleStart()
+        } else {
+            emitTrackingScrobbleStart()
+        }
+    } else if (!previousIsPlaying && playbackSnapshot.isPlaying) {
+        emitTrackingScrobbleStart()
+    }
+
+    if (!playbackSnapshot.isLoading) {
+        previousIsPlaying = playbackSnapshot.isPlaying
+    }
+    if (playbackSnapshot.isPlaying) {
+        persistPlaybackProgressTick()
+    }
+}
+
+/** Igual que el efecto de pantalla, pero para cuando la app está en segundo plano. */
+internal fun PlayerScreenRuntime.handlePlaybackSignalsInBackground() {
+    if (playbackSnapshot.toSignals() == lastHandledPlaybackSignals) return
+    handlePlaybackSignals(isInForeground = false)
+}
+
+private fun PlayerPlaybackSnapshot.toSignals() = PlayerSnapshotSignals(
+    isPlaying = isPlaying,
+    isLoading = isLoading,
+    isEnded = isEnded,
+    durationMs = durationMs,
+    positionSeconds = positionMs / 1000L,
+)
 
 @Composable
 private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {

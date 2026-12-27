@@ -1,6 +1,7 @@
 package com.nuvio.app.features.mdblist
 
 import com.nuvio.app.core.build.AppVersionConfig
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
@@ -23,12 +24,14 @@ class MdbListScrobbleService(
             val progress = event.progressPercent.coerceIn(0.0, 100.0)
             val nowEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val response = try {
-                api.post(
-                    "/v2/scrobble/${action.wireValue}",
-                    target.scrobbleBody(progress).withScrobbleApp().toString(),
-                    scope,
-                    query = mapOf(MDBLIST_MIN_PROGRESS_QUERY_KEY to completionThresholdPercent.toString())
-                )
+                retryingSave(action) {
+                    api.post(
+                        "/v2/scrobble/${action.wireValue}",
+                        target.scrobbleBody(progress).withScrobbleApp().toString(),
+                        scope,
+                        query = mapOf(MDBLIST_MIN_PROGRESS_QUERY_KEY to completionThresholdPercent.toString())
+                    )
+                }
             } catch (error: MdbListApiException) {
                 if (error.status != 409 || action != TrackingScrobbleAction.STOP) throw error
                 val receipt = MdbListScrobbleReceipt(
@@ -47,6 +50,27 @@ class MdbListScrobbleService(
                 completionThresholdPercent.toFloat()
             )
             snapshot.applyScrobble(receipt) to Unit
+        }
+    }
+
+    /*
+     * La pausa y la salida son las que guardan la posición: un corte de red o un fallo del servidor se
+     * reintenta. Repetirlas no hace daño (un "stop" repetido responde 409, que ya se toma por bueno).
+     * El "start" no se reintenta, y el límite de peticiones (429) tampoco.
+     */
+    private suspend fun <T> retryingSave(action: TrackingScrobbleAction, send: suspend () -> T): T {
+        var attempt = 1
+        while (true) {
+            try {
+                return send()
+            } catch (error: MdbListApiException) {
+                val temporary = error.code == "transport_failure" || (error.status ?: 0) in 500..599
+                if (action == TrackingScrobbleAction.START || !temporary || attempt >= MDBLIST_SAVE_ATTEMPTS) {
+                    throw error
+                }
+                delay(MDBLIST_SAVE_RETRY_DELAY_MS * attempt)
+                attempt++
+            }
         }
     }
 
@@ -71,6 +95,9 @@ class MdbListScrobbleService(
         }
     }
 }
+
+private const val MDBLIST_SAVE_ATTEMPTS = 3
+private const val MDBLIST_SAVE_RETRY_DELAY_MS = 1_500L
 
 internal const val MDBLIST_MIN_PROGRESS_QUERY_KEY = "min_progress"
 internal const val MDBLIST_SCROBBLE_APP_NAME = "NuvioMobile"

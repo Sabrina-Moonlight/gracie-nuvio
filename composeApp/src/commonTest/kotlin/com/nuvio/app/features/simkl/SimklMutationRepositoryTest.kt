@@ -255,7 +255,7 @@ class SimklMutationRepositoryTest {
     }
 
     @Test
-    fun `service leaves failed scrobble retry to the next player event`() = runBlocking {
+    fun `service retries a failed pause so the position is not lost`() = runBlocking {
         val engine = RecordingEngine(response(status = 503), response(status = 200))
         val service = SimklMutationService(
             client = SimklApiClient(
@@ -268,14 +268,12 @@ class SimklMutationRepositoryTest {
             ),
         )
 
-        assertFailsWith<SimklApiException> {
-            service.scrobble(
-                action = TrackingScrobbleAction.PAUSE,
-                event = TrackingScrobbleEvent(movie(), progressPercent = 45.0),
-            )
-        }
+        service.scrobble(
+            action = TrackingScrobbleAction.PAUSE,
+            event = TrackingScrobbleEvent(movie(), progressPercent = 45.0),
+        )
 
-        assertEquals(listOf("/scrobble/pause"), engine.paths)
+        assertEquals(listOf("/scrobble/pause", "/scrobble/pause"), engine.paths)
     }
 
     @Test

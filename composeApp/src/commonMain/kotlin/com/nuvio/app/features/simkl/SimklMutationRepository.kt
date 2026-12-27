@@ -182,7 +182,12 @@ internal class SimklMutationService(
                     recordRewatch = recordRewatch,
                 ),
                 body = buildSimklScrobbleBody(event, json),
-                retryPolicy = SimklRetryPolicy.NEVER,
+                // La pausa y la salida guardan la posición: se reintentan. El "start" no.
+                retryPolicy = if (action == TrackingScrobbleAction.START) {
+                    SimklRetryPolicy.NEVER
+                } else {
+                    SimklRetryPolicy.TRANSIENT_FAILURES
+                },
                 scrobbleStopConflictIsSuccess = action == TrackingScrobbleAction.STOP,
             ),
         )

@@ -33,6 +33,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.features.subtitlesync.bubble.AutoSyncBubbleToastHost
@@ -225,6 +227,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val resolvedAutoEngine = resolvedAutoEngineState.value
 
         var trackersPrepared by remember { mutableStateOf(false) }
+        val surfaceLifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) {
             val media = currentTrackingMedia()
             if (media.hasResolvableIdentity) {
@@ -270,6 +273,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onSnapshot = { snapshot ->
                         if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
+                        if (!surfaceLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            handlePlaybackSignalsInBackground()
+                        }
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)

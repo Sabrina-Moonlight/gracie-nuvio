@@ -1,5 +1,7 @@
 package com.nuvio.app.features.tracking
 
+import kotlinx.serialization.Serializable
+
 /**
  * Where a playback counts as already past the point the trackers report a completion at.
  *
@@ -55,6 +57,7 @@ data class TrackingHistoryItem(
     val isRewatch: Boolean = false,
 )
 
+@Serializable
 data class TrackingScrobbleEvent(
     val media: TrackingMediaReference,
     val progressPercent: Double,

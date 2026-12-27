@@ -306,7 +306,7 @@ internal fun PlayerScreenRuntime.switchToP2pEpisodeStream(
     }
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
-    flushWatchProgress()
+    flushBeforeEpisodeSwitch(episode.id)
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)
@@ -477,7 +477,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
     val url = stream.playableDirectUrl ?: return
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
-    flushWatchProgress()
+    flushBeforeEpisodeSwitch(episode.id)
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)
@@ -505,7 +505,7 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(
     val localFileUri = DownloadsRepository.playableLocalFileUri(downloadItem) ?: return
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
-    flushWatchProgress()
+    flushBeforeEpisodeSwitch(episode.id)
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)

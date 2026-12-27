@@ -44,7 +44,8 @@ class MdbListScrobbleServiceTest {
                 assertTrue(request.body.contains(""""app_name":"NuvioMobile""""))
                 assertEquals(expected, mdbListResponseElement(request.body).objectValue().text("progress")!!.toDouble(), 0.0)
                 assertTrue(harness.repository.currentSnapshot()!!.watched.isEmpty())
-                if (start) assertTrue(harness.repository.currentSnapshot()!!.playback.isEmpty())
+                // The first start has nothing to keep; a resume keeps the saved position.
+                if (start && progress < 1.0) assertTrue(harness.repository.currentSnapshot()!!.playback.isEmpty())
                 else assertEquals(expected.toFloat(), harness.repository.currentSnapshot()!!.playback.single().progress, 0f)
             }
             assertEquals(4, harness.http.engine.requests.size)

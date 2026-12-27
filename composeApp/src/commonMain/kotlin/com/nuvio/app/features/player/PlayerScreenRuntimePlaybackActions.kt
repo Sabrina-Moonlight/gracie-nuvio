@@ -202,6 +202,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         hasOpenedScrobbleSessionForCurrentItem = false
         currentTrackingMedia = null
         scrobbleStartProgressPercent = null
+        lastPausedScrobblePercent = null
         scrobblePlaybackId = nextScrobblePlaybackId()
     }
 }
@@ -372,16 +373,18 @@ internal fun PlayerScreenRuntime.emitTrackingScrobblePause(progressPercent: Floa
     )
 }
 
-internal fun PlayerScreenRuntime.emitTrackingScrobbleStop(progressPercent: Float? = null) {
+internal fun PlayerScreenRuntime.emitTrackingScrobbleStop(progressPercent: Float? = null, finished: Boolean = false) {
     emitTrackingScrobbleTerminal(
         action = TrackingScrobbleAction.STOP,
         progressPercent = progressPercent,
+        finished = finished,
     )
 }
 
 private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     action: TrackingScrobbleAction,
     progressPercent: Float?,
+    finished: Boolean = false,
 ) {
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
     // Gracie: si el video no terminó, nunca se avisa >= 80 % (MDBList/Trakt lo marcarían como visto).
@@ -390,7 +393,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     val reliable = hasReliablePlaybackSnapshot()
     val percent = capUnfinishedScrobblePercent(
         progressPercent ?: if (reliable) currentPlaybackProgressPercent() else lastGoodPlaybackPercent,
-        isEnded = playbackSnapshot.isEnded,
+        isEnded = playbackSnapshot.isEnded || finished,
     )
     if (!reliable && percent <= 0f) return
     // A pause stands on a session or on the start above the bar; a stop also stands on the bar itself,
@@ -436,6 +439,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     val hasPlaybackSession = hasOpenedScrobbleSessionForCurrentItem
     val startProgressPercent = scrobbleStartProgressPercent
     val playbackId = scrobblePlaybackId
+    lastPausedScrobblePercent = percent.takeIf { action == TrackingScrobbleAction.PAUSE }
     scope.launch(NonCancellable) {
         val media = mediaSnapshot ?: inputsSnapshot.buildMedia()
         if (!media.hasResolvableIdentity) return@launch
@@ -465,6 +469,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
 internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
     val progressPercent = if (hasReliablePlaybackSnapshot()) currentPlaybackProgressPercent() else lastGoodPlaybackPercent
+    if (sendMovedPausePosition()) return
     if (
         !shouldSendStopScrobble(
             hasActiveScrobble = hasRequestedScrobbleStartForCurrentItem,
@@ -485,6 +490,43 @@ internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     }
 }
 
+/**
+ * Si se adelantó o retrocedió con el video en pausa, el seguimiento aún tiene la posición de la
+ * pausa y la salida no manda nada más. Aquí se le envía la posición nueva. Devuelve true si la envió.
+ */
+internal fun PlayerScreenRuntime.sendMovedPausePosition(): Boolean {
+    if (hasRequestedScrobbleStartForCurrentItem || !hasReliablePlaybackSnapshot()) return false
+    val percent = currentPlaybackProgressPercent()
+    if (!hasPausedPositionMoved(lastPausedScrobblePercent, percent)) return false
+    lastPausedScrobblePercent = percent
+    val inputsSnapshot = snapshotTrackingScrobbleItemInputs()
+    val contentEndPercent = currentContentEndPercent()
+    val startProgressPercent = scrobbleStartProgressPercent
+    val playbackId = scrobblePlaybackId
+    scope.launch(NonCancellable) {
+        val media = inputsSnapshot.buildMedia()
+        if (!media.hasResolvableIdentity) return@launch
+        TrackingScrobbleCoordinator.scrobble(
+            profileId = profileId,
+            action = TrackingScrobbleAction.PAUSE,
+            event = TrackingScrobbleEvent(
+                media = media,
+                progressPercent = percent.toDouble(),
+                contentEndPercent = contentEndPercent,
+                hasPlaybackSession = true,
+                startProgressPercent = startProgressPercent,
+                playbackId = playbackId,
+            ),
+        )
+    }
+    return true
+}
+
+/** Solo por debajo de la barra de "visto": desde ahí arriba mandan las reglas de stop. */
+internal fun hasPausedPositionMoved(pausedPercent: Float?, progressPercent: Float): Boolean =
+    pausedPercent != null && progressPercent >= 1f &&
+        progressPercent <= UnfinishedScrobbleMaxPercent && abs(progressPercent - pausedPercent) >= 0.5f
+
 internal const val UnfinishedScrobbleMaxPercent = 79f
 
 internal fun capUnfinishedScrobblePercent(
@@ -504,7 +546,7 @@ internal fun PlayerScreenRuntime.emitBackgroundStopScrobble() {
  * pause to the tracker at a 100% threshold, and a viewing that reached the end has to complete. The
  * latch keeps the repeated snapshots of the ended state from sending it twice.
  */
-internal fun PlayerScreenRuntime.emitCompletionScrobbleStop(progressPercent: Float) {
+internal fun PlayerScreenRuntime.emitCompletionScrobbleStop(progressPercent: Float, finished: Boolean = false) {
     // A short clip is a placeholder, not a viewing: the terminal call below would drop the event,
     // and the latch must not be set for one that never leaves.
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
@@ -514,7 +556,7 @@ internal fun PlayerScreenRuntime.emitCompletionScrobbleStop(progressPercent: Flo
         return
     }
     hasSentCompletionScrobbleForCurrentItem = true
-    emitTrackingScrobbleStop(progressPercent)
+    emitTrackingScrobbleStop(progressPercent, finished)
 }
 
 /**
@@ -660,11 +702,12 @@ internal fun PlayerScreenRuntime.resendAddonPlayerStateAfterSeek() {
 internal fun PlayerScreenRuntime.flushWatchProgress(
     scrobbleAction: TrackingScrobbleAction = TrackingScrobbleAction.STOP,
     completionPercent: Float? = null,
+    finished: Boolean = false,
 ) {
     when (scrobbleAction) {
         TrackingScrobbleAction.PAUSE -> emitTrackingScrobblePause()
         TrackingScrobbleAction.STOP -> if (completionPercent != null) {
-            emitCompletionScrobbleStop(completionPercent)
+            emitCompletionScrobbleStop(completionPercent, finished)
         } else {
             emitStopScrobbleForCurrentProgress()
         }
@@ -677,10 +720,13 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
     }
     WatchProgressRepository.flushPlaybackProgress(
         session = playbackSession,
-        snapshot = reachedSnapshot,
+        snapshot = if (finished) reachedSnapshot.asFinished() else reachedSnapshot,
         contentEndPercent = currentContentEndPercent(),
     )
 }
+
+private fun PlayerPlaybackSnapshot.asFinished() =
+    copy(isLoading = false, isPlaying = false, isEnded = true, positionMs = durationMs)
 
 /**
  * Guarda el progreso ahora mismo cuando la app pasa a segundo plano. Primero en el teléfono (sin
@@ -690,6 +736,7 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
 internal fun PlayerScreenRuntime.saveWatchProgressOnBackground() {
     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
     if (!hasReliablePlaybackSnapshot()) return
+    if (!playbackSnapshot.isPlaying) sendMovedPausePosition()
     WatchProgressRepository.upsertPlaybackProgress(
         session = playbackSession,
         snapshot = playbackSnapshot,

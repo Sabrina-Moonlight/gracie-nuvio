@@ -22,4 +22,14 @@ actual object WatchProgressStorage {
             ?.putString("${payloadKey}_$profileId", payload)
             ?.apply()
     }
+
+    actual fun loadPendingScrobbles(profileId: Int): String? =
+        preferences?.getString("pending_scrobbles_$profileId", null)
+
+    actual fun savePendingScrobbles(profileId: Int, payload: String) {
+        preferences
+            ?.edit()
+            ?.putString("pending_scrobbles_$profileId", payload)
+            ?.apply()
+    }
 }

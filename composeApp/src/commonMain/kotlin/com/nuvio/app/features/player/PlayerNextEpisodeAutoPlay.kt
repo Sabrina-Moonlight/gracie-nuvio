@@ -27,6 +27,38 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * Guarda el capítulo que se deja. Si se pasa al siguiente estando ya en los créditos, queda como visto
+ * (en la app y en Trakt, Simkl y MDBList); si no, se guarda por donde iba.
+ */
+internal fun PlayerScreenRuntime.flushBeforeEpisodeSwitch(targetVideoId: String) {
+    val finished = leavesDuringCredits(targetVideoId)
+    flushWatchProgress(completionPercent = 100f.takeIf { finished }, finished = finished)
+}
+
+/**
+ * Créditos: desde donde empiezan según la marca del capítulo (sin marca, desde el 90 %), o cuando ya
+ * toca la tarjeta de "siguiente capítulo".
+ */
+internal fun PlayerScreenRuntime.leavesDuringCredits(targetVideoId: String): Boolean {
+    if (targetVideoId != nextEpisodeInfo?.videoId) return false
+    val durationMs = playbackSnapshot.durationMs
+    if (isShortPlaceholderDuration(durationMs) || !hasReliablePlaybackSnapshot() || playbackSnapshot.endedEarly) {
+        return false
+    }
+    if (currentPlaybackProgressPercent() >= (currentContentEndPercent() ?: CREDITS_FALLBACK_PERCENT)) return true
+    return PlayerNextEpisodeRules.shouldShowNextEpisodeCard(
+        positionMs = reachedSnapshot.positionMs,
+        durationMs = durationMs,
+        skipIntervals = skipIntervals,
+        thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
+        thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
+        thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
+    )
+}
+
+private const val CREDITS_FALLBACK_PERCENT = 90.0
+
 internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
     if (playbackSnapshotKey != activePlaybackKey || playbackSnapshot.isLoading ||
         !initialSeekApplied || isScrubbingTimeline || errorMessage != null ||

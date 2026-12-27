@@ -62,7 +62,17 @@ internal fun MdbListSyncSnapshot.applyScrobble(receipt: MdbListScrobbleReceipt):
     if (receipt.serverAction == "skip") return this
     val target = receipt.target
     val remainingPlayback = playback.filterNot(target::matches)
-    if (receipt.action == TrackingScrobbleAction.START) return copy(playback = remainingPlayback)
+    if (receipt.action == TrackingScrobbleAction.START) {
+        // Al empezar no se borra la posición guardada: si la pausa o la salida no llegan a enviarse
+        // (app cerrada de golpe, sin internet), "Continuar viendo" la conserva.
+        val saved = playback.firstOrNull(target::matches)
+            ?.takeIf { receipt.progress < receipt.completionPercent }
+            ?: return copy(playback = remainingPlayback)
+        val current = if (receipt.progress >= 1f) {
+            saved.copy(progress = receipt.progress, updatedAt = receipt.timestamp)
+        } else saved
+        return copy(playback = remainingPlayback + current)
+    }
     val watched = if (receipt.isWatched) this.watched.filterNot(target::matches) + target.watched(receipt.timestamp) else this.watched
     val playback = if (receipt.isWatched) remainingPlayback else remainingPlayback + MdbListPlayback(
         id = receipt.playbackId ?: this.playback.firstOrNull(target::matches)?.id,

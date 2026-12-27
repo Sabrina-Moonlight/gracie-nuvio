@@ -17,6 +17,10 @@ Léelo junto con `claude.md`. Aquí está lo aprendido en la actualización 0.6.
 Después de cada actualización comprueba que siguen y que Nuvio no los devolvió:
 - **Seek Preview quitado**: no debe existir `showHorizontalSeekPreview` (aviso con la hora al arrastrar horizontalmente). Archivos: `PlayerSurfaceGestures.kt`, `PlayerScreenRuntimeGestureActions.kt`, `PlayerScreenRuntimeUi.kt` y los tests `PlayerSurfaceGesturesTest`, `PlayerGestureOverlayTest`, `NextEpisodeCardTest`. El gesto de buscar (se aplica al soltar) sí debe seguir. Si reaparece, quítalo con el cambio mínimo y revisa que compile.
 - **El progreso no se marca como visto al salirte cerca del final**: `isProgressComplete` (`WatchingPolicies.kt`) solo devuelve true si el video terminó (`isEnded`); `WatchProgressCompletionPercentThreshold` (`WatchProgressModels.kt`) vale `100f`, no `90f`. Tests ajustados: `WatchProgressRulesTest`, `InfusePlaybackTest`. Si Nuvio cambia esas reglas, vuelve a aplicarlo.
+- **Excepción (pedida por ella):** al pasar al SIGUIENTE capítulo estando en los créditos, el anterior sí queda visto (`flushBeforeEpisodeSwitch`, `PlayerNextEpisodeAutoPlay.kt`). Salir o cerrar cerca del final sigue sin marcarlo.
+- Pausa y salida se reintentan en Trakt, Simkl y MDBList.
+- **Cola sin internet** (`PendingScrobbleQueue.kt`): el coordinador anota pausa/salida antes de enviar. Si upstream cambia `TrackingScrobbleCoordinator` o los datos del evento, conservarlo. Los scrobblers deben lanzar error (no callar) si no hay conexión.
+- **Guardado del progreso en segundo plano**: `onSnapshot` (`PlayerScreenRuntimeUi.kt`) llama a `handlePlaybackSignalsInBackground()` cuando la app no está en pantalla (Compose no recompone ahí). La pausa de Trakt se anota en la app (`TraktScrobbleRepository.kt`) y mover la posición en pausa se reenvía (`sendMovedPausePosition`).
 
 ## Qué pasó en 0.6.10 → 0.6.11-beta
 - Análisis: 92 archivos solo de Gracie, 77 de Nuvio modificados por ella, 15 solo cambiados por Nuvio, 12 por ambos, 389 quitados por Gracie a propósito.
