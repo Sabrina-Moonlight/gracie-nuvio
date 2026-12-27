@@ -8,14 +8,9 @@ internal fun PlayerEngineController.setAutoSyncContent(
     videoId: String?,
     filename: String? = null,
 ) {
-<<<<<<< GRACIE
     val autoSync = this as? AutoSyncPlayerController ?: return
+    // filename lo trae Nuvio 1.1.0-beta.12; el núcleo AutoSync de Gracie aún no lo usa.
     if (contentType != null && videoId != null) autoSync.setAutoSyncContent(contentType, videoId)
-||||||| NUVIO-1.1.0-beta.11
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId)
-=======
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename)
->>>>>>> NUVIO-1.1.0-beta.12
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(
