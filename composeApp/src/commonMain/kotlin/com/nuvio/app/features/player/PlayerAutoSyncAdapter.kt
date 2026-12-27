@@ -6,9 +6,16 @@ import com.nuvio.app.features.subtitlesync.AutoSyncSubtitleCandidate
 internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
     videoId: String?,
+    filename: String? = null,
 ) {
+<<<<<<< GRACIE
     val autoSync = this as? AutoSyncPlayerController ?: return
     if (contentType != null && videoId != null) autoSync.setAutoSyncContent(contentType, videoId)
+||||||| NUVIO-1.1.0-beta.11
+    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId)
+=======
+    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename)
+>>>>>>> NUVIO-1.1.0-beta.12
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(

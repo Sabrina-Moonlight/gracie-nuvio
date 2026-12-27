@@ -11,6 +11,7 @@ import com.nuvio.app.features.player.AudioSyncSettings
 import com.nuvio.app.features.player.SubtitleSyncStatus
 import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.Res
+<<<<<<< GRACIE
 import nuvio.composeapp.generated.resources.settings_playback_audio_sync_fallback
 import nuvio.composeapp.generated.resources.settings_playback_audio_sync_fallback_description
 import nuvio.composeapp.generated.resources.settings_playback_audio_sync_mobile_data
@@ -25,6 +26,13 @@ import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_agg
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_aggressive_description
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_passive
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_passive_description
+||||||| NUVIO-1.1.0-beta.11
+import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_aggressive
+import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_aggressive_description
+import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_passive
+import nuvio.composeapp.generated.resources.settings_playback_auto_sync_mode_passive_description
+=======
+>>>>>>> NUVIO-1.1.0-beta.12
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_tolerance
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_tolerance_description
 import nuvio.composeapp.generated.resources.settings_playback_auto_sync_tolerance_off
@@ -47,6 +55,7 @@ internal fun AutoSyncPlaybackSettingsRows(
         AutoSyncPreferencesRepository.ensureLoaded()
         AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart
     }.collectAsStateWithLifecycle()
+<<<<<<< GRACIE
     val aggressiveMode by remember {
         AutoSyncPreferencesRepository.ensureLoaded()
         AutoSyncPreferencesRepository.aggressiveMode
@@ -55,6 +64,13 @@ internal fun AutoSyncPlaybackSettingsRows(
         AutoSyncPreferencesRepository.ensureLoaded()
         AutoSyncPreferencesRepository.debugLogsEnabled
     }.collectAsStateWithLifecycle()
+||||||| NUVIO-1.1.0-beta.11
+    val aggressiveMode by remember {
+        AutoSyncPreferencesRepository.ensureLoaded()
+        AutoSyncPreferencesRepository.aggressiveMode
+    }.collectAsStateWithLifecycle()
+=======
+>>>>>>> NUVIO-1.1.0-beta.12
     val syncToleranceMs by remember {
         AutoSyncPreferencesRepository.ensureLoaded()
         AutoSyncPreferencesRepository.syncToleranceMs
@@ -85,27 +101,6 @@ internal fun AutoSyncPlaybackSettingsRows(
             onDismiss = { offerSpeechModel = false },
         )
     }
-    SettingsGroupDivider(isTablet = isTablet)
-    SettingsSwitchRow(
-        title = stringResource(
-            if (aggressiveMode) {
-                Res.string.settings_playback_auto_sync_mode_aggressive
-            } else {
-                Res.string.settings_playback_auto_sync_mode_passive
-            },
-        ),
-        description = stringResource(
-            if (aggressiveMode) {
-                Res.string.settings_playback_auto_sync_mode_aggressive_description
-            } else {
-                Res.string.settings_playback_auto_sync_mode_passive_description
-            },
-        ),
-        checked = aggressiveMode,
-        enabled = enabled,
-        isTablet = isTablet,
-        onCheckedChange = AutoSyncPreferencesRepository::setAggressiveMode,
-    )
     SettingsGroupDivider(isTablet = isTablet)
     SettingsNavigationRow(
         title = stringResource(
