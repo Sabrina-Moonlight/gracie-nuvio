@@ -7,11 +7,6 @@ name: Sort Uploads
 #    y los que ya existen se PISAN con la versión del ZIP (se salta .github/workflows, que GitHub no deja tocar a un robot).
 #    Dentro del ZIP puede ir un ROUTES.txt (Nombre.ext = ruta/completa/Nombre.ext) y un DELETE.txt.
 # Si hay un "0-sort-uploads/DELETE.txt" (una ruta por línea), borra esos archivos del repositorio.
-# LISTAS: los .md de lista/plan/reglas (…lista….md, PLAN….md, claude.md, grok.md) se omiten siempre, sin frenar nada.
-# LIMPIEZA: todo lo que se suba a "0-sort-uploads" y no tenga camino a colocarse (un .md de lista, un ZIP roto,
-#    una carpeta, un archivo cuyo nombre no existe en el proyecto...) se ELIMINA y el workflow sigue. En
-#    "0-sort-uploads" solo queda PLACEHOLDER.md. Lo único que aún frena es un archivo suelto cuyo nombre está
-#    en más de un sitio del proyecto (no sé cuál pisar): para ese, añade su ruta a ROUTES.txt.
 on:
   push:
     branches: [main]
@@ -53,17 +48,9 @@ jobs:
           movidos=0
           borrados=0
           pendientes=0
+          listas=0
           hubo_zip=0
-          descartados=0
           : > /tmp/informe.md
-
-          # Listas / planes / reglas (.md) que se suben junto a los ZIP: se omiten y nunca frenan el proceso
-          es_lista() {
-            case "$1" in
-              *[Ll]ista*.md|*LISTA*.md|PLAN*.md|plan*.md|claude.md|grok.md|*-claude.md) return 0;;
-            esac
-            return 1
-          }
 
           # Borra los archivos listados en un DELETE.txt (una ruta por línea; # = comentario)
           borrar_lista() {
@@ -94,8 +81,8 @@ jobs:
             zname=$(basename "$z")
             rm -rf /tmp/zipx && mkdir /tmp/zipx
             if ! unzip -q -o "$z" -d /tmp/zipx; then
-              echo "- \`$zname\`: no se pudo abrir el ZIP. Eliminado." >> /tmp/informe.md
-              rm -f "$z"; descartados=$((descartados+1)); continue
+              echo "- \`$zname\`: no se pudo abrir el ZIP." >> /tmp/informe.md
+              pendientes=1; continue
             fi
             rm -rf /tmp/zipx/__MACOSX
             find /tmp/zipx -name '.DS_Store' -delete
@@ -112,10 +99,6 @@ jobs:
             while IFS= read -r -d '' rel; do
               rel=${rel#./}
               case "$rel" in ROUTES.txt|DELETE.txt|NOTICE|LICENSE|*.keystore|*.jks|"$INBOX"/*|.git/*|.github/*) continue;; esac
-              if es_lista "$(basename "$rel")"; then
-                echo "- \`$rel\` (en \`$zname\`): lista/regla .md, omitida." >> /tmp/informe.md
-                continue
-              fi
               dest=""
               case "$rel" in
                 */*) dest="$rel" ;;
@@ -131,8 +114,8 @@ jobs:
                     if [ "$count" -eq 1 ]; then
                       dest="${matches#./}"
                     elif [ "$count" -eq 0 ]; then
-                      echo "- \`$rel\` (en \`$zname\`): sin destino, omitido." >> /tmp/informe.md
-                      continue
+                      echo "- \`$rel\` (en \`$zname\`): no existe en el repositorio. Pon su ruta en el \`ROUTES.txt\` del ZIP: \`$rel = ruta/completa/$rel\`" >> /tmp/informe.md
+                      pendientes=1; continue
                     else
                       echo "- \`$rel\` (en \`$zname\`): hay $count archivos con ese nombre. Pon su ruta en el \`ROUTES.txt\` del ZIP. Opciones:" >> /tmp/informe.md
                       printf '%s\n' "$matches" | sed 's/^\.\//    - `/; s/$/`/' >> /tmp/informe.md
@@ -142,8 +125,8 @@ jobs:
                   ;;
               esac
               case "$dest" in /*|*..*|.git/*|.github/*|"$INBOX"/*|*.keystore|*.jks)
-                echo "- \`$rel\` (en \`$zname\`): ruta no permitida (\`$dest\`), omitido." >> /tmp/informe.md
-                continue;;
+                echo "- \`$rel\` (en \`$zname\`): ruta no permitida (\`$dest\`)." >> /tmp/informe.md
+                pendientes=1; continue;;
               esac
               if [ -e "$dest" ] && cmp -s "$raiz/$rel" "$dest"; then continue; fi
               if [ -e "$dest" ]; then estado="actualizado"; else estado="nuevo"; fi
@@ -170,10 +153,12 @@ jobs:
             [ -f "$f" ] || continue
             name=$(basename "$f")
             case "$name" in PLACEHOLDER.md|ROUTES.txt|DELETE.txt|*.zip) continue;; esac
-            if es_lista "$name"; then
-              echo "- \`$name\`: lista/regla .md, omitida y eliminada." >> /tmp/informe.md
-              rm -f "$f"; descartados=$((descartados+1)); continue
-            fi
+            # Las listas de trabajo (gracie-APP-vNN-lista-xxx.md) no son parte del proyecto: se borran
+            case "$name" in gracie-*-lista-*.md)
+              git rm -q -f -- "$f" 2>/dev/null || rm -f -- "$f"
+              echo "- \`$name\`: lista borrada (no se coloca en el proyecto)." >> /tmp/informe.md
+              listas=$((listas+1)); continue;;
+            esac
 
             dest=""
             # 1) Ruta indicada a mano en ROUTES.txt (formato: Nombre.kt = ruta/completa/Nombre.kt)
@@ -187,11 +172,8 @@ jobs:
               if [ "$count" -eq 1 ]; then
                 dest="${matches#./}"
               elif [ "$count" -eq 0 ]; then
-                echo "- \`$name\`: sin destino en el proyecto. Eliminado." >> /tmp/informe.md
-                rm -f "$f"; descartados=$((descartados+1)); continue
-              elif case "$name" in *.md) true;; *) false;; esac; then
-                echo "- \`$name\`: .md con nombre repetido en el proyecto, no se coloca. Eliminado." >> /tmp/informe.md
-                rm -f "$f"; descartados=$((descartados+1)); continue
+                echo "- \`$name\`: no existe en el repositorio. Añade una línea a \`0-sort-uploads/ROUTES.txt\`: \`$name = ruta/completa/$name\`" >> /tmp/informe.md
+                pendientes=1; continue
               else
                 echo "- \`$name\`: hay $count archivos con ese nombre y no sé cuál es. Añade su ruta a \`0-sort-uploads/ROUTES.txt\`. Opciones:" >> /tmp/informe.md
                 printf '%s\n' "$matches" | sed 's/^\.\//    - `/; s/$/`/' >> /tmp/informe.md
@@ -201,8 +183,8 @@ jobs:
 
             # Seguridad: la ruta debe ser relativa y no salir del repositorio
             case "$dest" in /*|*..*|.git/*|.github/*)
-              echo "- \`$name\`: ruta no permitida (\`$dest\`). Eliminado." >> /tmp/informe.md
-              rm -f "$f"; descartados=$((descartados+1)); continue;;
+              echo "- \`$name\`: ruta no permitida (\`$dest\`)." >> /tmp/informe.md
+              pendientes=1; continue;;
             esac
 
             mkdir -p "$(dirname "$dest")"
@@ -211,27 +193,18 @@ jobs:
             movidos=$((movidos+1))
           done
 
-          # Carpetas y archivos ocultos en 0-sort-uploads: no tienen camino, se eliminan
-          for extra in "$INBOX"/* "$INBOX"/.[!.]*; do
-            [ -e "$extra" ] || continue
-            if [ -d "$extra" ] || case "$(basename "$extra")" in .*) true;; *) false;; esac; then
-              echo "- \`$(basename "$extra")\`: no se puede colocar. Eliminado." >> /tmp/informe.md
-              rm -rf "$extra"; descartados=$((descartados+1))
-            fi
-          done
-
           # Si no queda nada pendiente, borrar también ROUTES.txt
           if [ "$pendientes" -eq 0 ] && [ -f "$ROUTES" ]; then rm "$ROUTES"; fi
 
           # También se guarda cuando solo se quitó el ZIP ya procesado, para que no se quede en 0-sort-uploads
-          if [ $((movidos+borrados+descartados)) -gt 0 ] || [ "$hubo_zip" -eq 1 ]; then
+          if [ $((movidos+borrados+listas)) -gt 0 ] || [ "$hubo_zip" -eq 1 ]; then
             # chore = no crea versión (carga de plantilla). fix = crea una pre-versión al compilar.
             if [ "$hubo_zip" -eq 1 ]; then
               MSG="chore: cargar archivos del ZIP subido"
-            elif [ $((movidos+borrados)) -gt 0 ]; then
-              MSG="fix: colocar archivos subidos y borrar los indicados"
+            elif [ $((movidos+borrados)) -eq 0 ]; then
+              MSG="chore: borrar lista subida"
             else
-              MSG="chore: limpiar archivos sin destino de 0-sort-uploads"
+              MSG="fix: colocar archivos subidos y borrar los indicados"
             fi
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
