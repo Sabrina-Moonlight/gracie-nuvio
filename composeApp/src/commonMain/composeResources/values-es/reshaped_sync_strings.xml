@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reshaped_sync_section">Sincronización</string>
+    <string name="reshaped_sync_sign_in_title">Sincronizar con Google</string>
+    <string name="reshaped_sync_sign_in_description">Mantén los ajustes de Reshaped y la TV en vivo iguales en tu teléfono y tus televisores</string>
+    <string name="reshaped_sync_not_configured">El inicio de sesión con Google no está configurado en esta versión</string>
+    <string name="reshaped_sync_sign_in_starting">Obteniendo un código de acceso…</string>
+    <string name="reshaped_sync_phone_instruction">Toca el botón: se copia el código y se abre Google. Pégalo si Google lo pide, elige tu cuenta y vuelve aquí.</string>
+    <string name="reshaped_sync_phone_button">Copiar código y abrir Google</string>
+    <string name="reshaped_sync_sign_in_waiting">Esperando tu aprobación…</string>
+    <string name="reshaped_sync_sign_in_declined">Se rechazó el inicio de sesión o se desmarcó el acceso a Google Drive. Inténtalo de nuevo y permítelo.</string>
+    <string name="reshaped_sync_sign_in_expired">El código caducó. Inténtalo de nuevo para obtener otro.</string>
+    <string name="reshaped_sync_sign_in_failed">No se pudo conectar con Google. Revisa la conexión e inténtalo de nuevo.</string>
+    <string name="reshaped_sync_sign_in_refused">Google rechazó este inicio de sesión. Normalmente significa que hay que cambiar el cliente de Google Cloud o su pantalla de consentimiento.</string>
+    <string name="reshaped_sync_sign_in_detail">Detalles: %1$s</string>
+    <string name="reshaped_sync_try_again">Reintentar</string>
+    <string name="reshaped_sync_account_title">Cuenta de Google</string>
+    <string name="reshaped_sync_signed_in_as">Sesión iniciada como %1$s</string>
+    <string name="reshaped_sync_signed_in">Sesión iniciada</string>
+    <string name="reshaped_sync_settings_title">Sincronizar ajustes de Reshaped</string>
+    <string name="reshaped_sync_settings_description">AutoSync, navegación píldora, el calendario de biblioteca y más. El tamaño del búfer y el aumento de volumen se quedan en cada dispositivo</string>
+    <string name="reshaped_sync_live_tv_title">Sincronizar TV en vivo</string>
+    <string name="reshaped_sync_live_tv_description">Tu fuente y su inicio de sesión, los favoritos y el último canal</string>
+    <string name="reshaped_sync_now_title">Sincronizar ahora</string>
+    <string name="reshaped_sync_never">Aún sin sincronizar</string>
+    <string name="reshaped_sync_just_now">Sincronizado ahora mismo</string>
+    <string name="reshaped_sync_last_minutes">Última sincronización hace %1$d min</string>
+    <string name="reshaped_sync_running">Sincronizando…</string>
+    <string name="reshaped_sync_failed_network">No se pudo conectar con Google. Se volverá a intentar más tarde</string>
+    <string name="reshaped_sync_failed_signed_out">Terminó el acceso a Google. Inicia sesión de nuevo</string>
+    <string name="reshaped_sync_failed_newer">Actualiza Nuvio Reshaped en este dispositivo para seguir sincronizando</string>
+    <string name="reshaped_sync_sign_out">Cerrar sesión de Google</string>
+    <string name="reshaped_sync_sign_out_description">Este teléfono deja de sincronizar. Lo ya sincronizado se queda en tu cuenta de Google.</string>
+</resources>

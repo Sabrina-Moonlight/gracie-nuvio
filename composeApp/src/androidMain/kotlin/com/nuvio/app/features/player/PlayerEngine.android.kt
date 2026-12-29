@@ -81,6 +81,7 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.CaptionStyleCompat
 import com.nuvio.app.features.player.audiosync.AudioSyncTaps
 import com.nuvio.app.features.subtitlesync.AutoSyncExtractorsFactory
+import com.nuvio.app.features.subtitlesync.AutoSyncPlayerController
 import com.nuvio.app.features.subtitlesync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.subtitlesync.LIBMPV_AUTOSYNC_FILE_PREFIX
 import com.nuvio.app.features.subtitlesync.rememberAutoSyncCoordinator
@@ -1491,7 +1492,7 @@ private fun ExoPlayerSurface(
                 override fun setNightMode(mode: NightMode) {
                     nightMode.set(mode)
                 }
-            }.also { controller ->
+            }).also { controller ->
                 addonSubtitleToReattach?.let { (url, cues) ->
                     // Loaded cues may have been synced, so they are kept instead of loaded again.
                     if (sidecarController.startPreparedSidecarSubtitle(url, cues)) {
@@ -1500,11 +1501,13 @@ private fun ExoPlayerSurface(
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                             .build()
                     } else {
-                        controller.setSubtitleUri(url)
+                        // Gracie: with no cues to keep (libass, or still loading) AutoSync runs again.
+                        // It attaches the original as is when AutoSync is off.
+                        (controller as AutoSyncPlayerController).setSubtitleUriWithRestoredAutoSync(url)
                     }
                 }
                 addonSubtitleToReattach = null
-            }),
+            },
         )
     }
 
