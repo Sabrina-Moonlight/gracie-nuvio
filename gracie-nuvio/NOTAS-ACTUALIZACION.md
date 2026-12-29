@@ -73,3 +73,9 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - 2 choques, ambos de idiomas (`AppLanguage.kt`, `locale_config.xml`): se dejan solo `en` y `es`.
 - Nuvio añadió `values-sl` y el workflow lo trajo: se borró. El arreglo del workflow (no traer idiomas nuevos) se entregó aparte.
 - Tests nuevos de Nuvio usaban `setTorboxApiKey` (quitado): ahora usan `setProviderApiKey("torbox", …)`.
+
+## Qué pasó en 1.1.0-beta.12 → 1.1.0-beta.13
+- 4 choques, todos en `values-es` (`strings.xml`, `autosync_toast_strings.xml`): Nuvio añadió muchas traducciones al español. Regla usada: entran las nuevas y, si la clave ya existía, gana el texto de Gracie.
+- **Trampa:** además de los choques, el workflow dejó 43 claves repetidas FUERA de las marcas (rompen la compilación). Comprueba siempre claves repetidas en `values-es` contando todos los XML.
+- Código de Nuvio (`PlayerEngine.android.kt`, `DetailActionButtons.kt`, `DetailFloatingHeader.kt`) entró sin choques.
+- **Subtítulo al cambiar de decodificador** (`PlayerEngine.android.kt`, `addonSubtitleToReattach`): el `.also` va sobre el controlador ya envuelto por `autoSyncCoordinator.wrap`, y sin líneas guardadas (libass o aún cargando) llama a `setSubtitleUriWithRestoredAutoSync`. Si Nuvio toca esa zona, conservarlo.

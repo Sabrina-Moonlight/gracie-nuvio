@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_volume_boost_section">Reproductor</string>
+    <string name="settings_volume_boost_title">Aumento de volumen</string>
+    <string name="settings_volume_boost_description">Desliza la barra de volumen más allá del 100 % hasta el 200 % en películas con poco sonido. La parte superior de la barra se pone roja mientras está aumentado, y el aumento se restablece al cerrar el reproductor.</string>
+</resources>
