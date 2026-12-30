@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
 private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
+/** Cuántos enlaces más del mismo add-on se prueban antes de mostrar el error. */
+private const val ADDON_LINK_FALLBACK_MAX = 5
 
 private val log = Logger.withTag("PlayerSourceFallback")
 
@@ -60,6 +62,7 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
 internal fun PlayerScreenRuntime.showErrorUnlessSourceFallback(message: String?) {
     if (tryNextUsenetReleaseAfterError(message)) return
     if (tryFallbackToNextSourceAfterError(message)) return
+    if (tryNextAddonLinkAfterError(message)) return
     errorMessage = message
     controlsVisible = !playerControlsLocked
 }
@@ -195,6 +198,109 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
 }
 
 /**
+ * Gracie: si un enlace http(s) de un add-on da error de reproducción (elegido a mano o no, antes o
+ * durante el video), sigue con el siguiente enlace de ese add-on desde la misma posición.
+ *
+ * Devuelve `true` si se está probando otro y el error todavía no se debe mostrar.
+ */
+internal fun PlayerScreenRuntime.tryNextAddonLinkAfterError(message: String?): Boolean {
+    if (sourceFallbackJob?.isActive == true) return true
+    val failedUrl = activeSourceUrl
+    if (!failedUrl.startsWith("http", ignoreCase = true) || activeTorrentInfoHash != null) return false
+    if (sourceFallbackAttempts >= ADDON_LINK_FALLBACK_MAX) return false
+    val addonId = activeProviderAddonId?.takeIf { it.isNotBlank() } ?: return false
+    val videoId = activeVideoId ?: return false
+    val season = activeSeasonNumber
+    val episode = activeEpisodeNumber
+    val failedKey = activeStream?.playerSourceIdentityKey()
+    val failedTitle = activeStreamTitle
+    val failedSubtitle = activeStreamSubtitle
+    failedKey?.let(sourceFallbackTriedKeys::add)
+    removeFailedStreamFromCache()
+    errorMessage = null
+
+    sourceFallbackJob = scope.launch {
+        var next: StreamItem? = null
+        try {
+            PlayerStreamsRepository.loadSources(
+                type = contentType ?: parentMetaType,
+                parentMetaId = parentMetaId,
+                videoId = videoId,
+                season = season,
+                episode = episode,
+            )
+            var polls = 0
+            while (true) {
+                val state = PlayerStreamsRepository.sourceState.value
+                val group = state.groups.filter { it.addonId == addonId }
+                next = nextAddonLinkCandidate(
+                    streams = group.flatMap { it.streams },
+                    failedUrl = failedUrl,
+                    failedKey = failedKey,
+                    failedTitle = failedTitle,
+                    failedSubtitle = failedSubtitle,
+                    triedKeys = sourceFallbackTriedKeys,
+                )
+                val searchDone = state.emptyStateReason != null ||
+                    (group.isNotEmpty() && group.none { it.isLoading }) ||
+                    (!state.isAnyLoading && state.groups.isNotEmpty())
+                if (next != null || searchDone || polls >= SOURCE_FALLBACK_POLL_COUNT) break
+                delay(SOURCE_FALLBACK_POLL_INTERVAL_MS)
+                polls++
+            }
+        } finally {
+            PlayerStreamsRepository.stopSourcesLoading()
+        }
+        // Si mientras tanto se eligió otra fuente, gana esa elección.
+        if (activeSourceUrl != failedUrl) return@launch
+        val stream = next
+        val url = stream?.playableDirectUrl
+        if (stream == null || url == null) {
+            errorMessage = message
+            controlsVisible = !playerControlsLocked
+            return@launch
+        }
+        stream.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
+        sourceFallbackAttempts++
+        log.i { "Link failed, trying the next one from ${stream.addonName}" }
+        playReplacementSource(stream, url, videoId)
+    }
+    return true
+}
+
+/**
+ * El enlace http(s) que sigue al que falló en la lista del add-on; al llegar al final vuelve a los
+ * de arriba que no se hayan probado. El que falló se reconoce por dirección, identidad o nombre
+ * (el add-on puede dar una dirección nueva cada vez que se le pregunta).
+ */
+internal fun nextAddonLinkCandidate(
+    streams: List<StreamItem>,
+    failedUrl: String,
+    failedKey: String?,
+    failedTitle: String?,
+    failedSubtitle: String?,
+    triedKeys: Set<String>,
+): StreamItem? {
+    var failedIndex = streams.indexOfFirst {
+        it.playableDirectUrl == failedUrl || (failedKey != null && it.playerSourceIdentityKey() == failedKey)
+    }
+    if (failedIndex < 0) {
+        failedIndex = streams.indexOfFirst { it.streamLabel == failedTitle && it.streamSubtitle == failedSubtitle }
+    }
+    val ordered = if (failedIndex < 0) {
+        streams
+    } else {
+        streams.drop(failedIndex + 1) + streams.take(failedIndex)
+    }
+    return ordered.firstOrNull { stream ->
+        val url = stream.playableDirectUrl
+        val key = stream.playerSourceIdentityKey()
+        url != null && url.startsWith("http", ignoreCase = true) && url != failedUrl &&
+            !stream.needsUsenetPreparation && (key == null || key !in triedKeys)
+    }
+}
+
+/**
  * The best stream auto source selection would pick from [streams], leaving out the sources
  * already tried and other copies of the torrent that failed.
  */
@@ -202,8 +308,8 @@ internal fun nextSourceFallbackCandidate(
     streams: List<StreamItem>,
     settings: PlayerSettingsUiState,
     triedKeys: Set<String>,
-    failedAddonId: String?,
-    failedInfoHash: String?,
+    failedAddonId: String? = null,
+    failedInfoHash: String? = null,
     installedAddonNames: Set<String> = AddonRepository.uiState.value.addons.enabledAddons().map { it.displayTitle }.toSet() +
         UsenetPlayback.autoPlayAddonNames(),
     debridEnabled: Boolean = DebridSettingsRepository.snapshot().canResolvePlayableLinks,

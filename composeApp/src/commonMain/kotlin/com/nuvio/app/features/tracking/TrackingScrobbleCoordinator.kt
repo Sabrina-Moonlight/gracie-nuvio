@@ -3,9 +3,11 @@ package com.nuvio.app.features.tracking
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 
 data class TrackingScrobbleFailure(
     val providerId: TrackingProviderId,
@@ -27,14 +29,14 @@ object TrackingScrobbleCoordinator {
             .filter { !event.sessionless || it.acceptsSessionlessScrobbles }
             .map { it.providerId }
         val sentAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        PendingScrobbleQueue.beforeSend(profileId, action, event, providers, sentAtMs)
-        val failures = dispatchTrackingScrobble(
-            scrobblers = scrobblers,
-            profileId = profileId,
-            action = action,
-            event = event,
-        )
-        PendingScrobbleQueue.afterSend(profileId, action, event, providers, failures, sentAtMs)
+        val failures = sendRecorded(profileId, action, event, providers, sentAtMs) {
+            dispatchTrackingScrobble(
+                scrobblers = scrobblers,
+                profileId = profileId,
+                action = action,
+                event = event,
+            )
+        }
         failures.forEach { failure ->
             log.w(failure.cause) {
                 "${failure.providerId.storageId} scrobble ${action.wireValue} failed"
@@ -56,20 +58,45 @@ object TrackingScrobbleCoordinator {
             .filter { !event.sessionless || it.acceptsSessionlessScrobbles }
             .map { it.providerId }
         val sentAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        PendingScrobbleQueue.beforeSend(profileId, action, event, providers, sentAtMs)
-        val failures = dispatchTrackingSeekScrobble(
-            scrobblers = scrobblers,
-            profileId = profileId,
-            action = action,
-            event = event,
-        )
-        PendingScrobbleQueue.afterSend(profileId, action, event, providers, failures, sentAtMs)
+        val failures = sendRecorded(profileId, action, event, providers, sentAtMs) {
+            dispatchTrackingSeekScrobble(
+                scrobblers = scrobblers,
+                profileId = profileId,
+                action = action,
+                event = event,
+            )
+        }
         failures.forEach { failure ->
             log.w(failure.cause) {
                 "${failure.providerId.storageId} seek scrobble ${action.wireValue} failed"
             }
         }
         return failures
+    }
+
+    /** Anota el envío, lo hace y apunta cómo acabó, aunque se corte a medias. */
+    private suspend fun sendRecorded(
+        profileId: Int,
+        action: TrackingScrobbleAction,
+        event: TrackingScrobbleEvent,
+        providers: List<TrackingProviderId>,
+        sentAtMs: Long,
+        send: suspend () -> List<TrackingScrobbleFailure>,
+    ): List<TrackingScrobbleFailure> {
+        PendingScrobbleQueue.beforeSend(profileId, action, event, providers, sentAtMs)
+        var recorded = false
+        try {
+            val failures = send()
+            PendingScrobbleQueue.afterSend(profileId, action, event, providers, failures, sentAtMs)
+            recorded = true
+            return failures
+        } finally {
+            if (!recorded) {
+                withContext(NonCancellable) {
+                    PendingScrobbleQueue.abandonSend(action, event, providers, sentAtMs)
+                }
+            }
+        }
     }
 
     suspend fun preparePlayback(media: TrackingMediaReference, progressPercent: Double = 0.0) {

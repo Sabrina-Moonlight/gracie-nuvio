@@ -70,7 +70,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
             .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
         val operation = WorkManager.getInstance(context).enqueueUniqueWork(
             workName(transfer), if (existing) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, work,
@@ -92,7 +92,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .setEstimatedNetworkBytes(transfer.item.totalBytes ?: JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), 0L)
-            .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_LINEAR)
             .setExtras(PersistableBundle().apply {
                 putString(FILE_NAME, transfer.item.fileName)
                 putString(GENERATION, transfer.generation)
@@ -165,10 +165,16 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .connectionPool(ConnectionPool())
                 .build()
         } else downloadHttpClient
+        // Gracie: cuanto avanza este intento, para no gastar reintentos en descargas que si progresan.
+        val bytesAtStart = File(directory, "$fileName.part").length()
+        var firstReportedBytes: Long? = null
+        var lastReportedBytes = 0L
         try {
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
             val progressCallback: (Long, Long?) -> Unit = { bytes, total ->
+                if (firstReportedBytes == null) firstReportedBytes = bytes
+                lastReportedBytes = bytes
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastProgressAt >= 1_000L || (total != null && bytes == total)) {
                     lastProgressAt = now
@@ -233,8 +239,13 @@ internal class AndroidDownloadScheduler(val context: Context) {
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
-            val retry = shouldRetryAndroidDownload(error, transfer.retryCount)
-            if (retry) updateActive(transfer) { it.copy(retryCount = it.retryCount + 1) }
+            val retries = if (madeDownloadProgress(bytesAtStart, firstReportedBytes, lastReportedBytes)) {
+                0
+            } else {
+                store.get(fileName)?.retryCount ?: transfer.retryCount
+            }
+            val retry = shouldRetryAndroidDownload(error, retries)
+            if (retry) updateActive(transfer) { it.copy(retryCount = retries + 1) }
             else fail(transfer, error)
             retry
         } finally {
@@ -274,6 +285,16 @@ internal class AndroidDownloadScheduler(val context: Context) {
         const val JOB_NAMESPACE = "nuvio-downloads"
     }
 }
+
+private const val RETRY_RESET_PROGRESS_BYTES = 16L * 1024L * 1024L
+
+/**
+ * True when an attempt resumed where the previous one stopped and then got a good way further.
+ * A server that ignores the resume and starts over never counts, so retries stay limited.
+ */
+internal fun madeDownloadProgress(bytesAtStart: Long, firstReported: Long?, lastReported: Long): Boolean =
+    firstReported != null && firstReported >= bytesAtStart &&
+        lastReported - firstReported >= RETRY_RESET_PROGRESS_BYTES
 
 internal fun shouldRetryAndroidDownload(error: Exception, retries: Int): Boolean =
     retries < 4 && when (error) {

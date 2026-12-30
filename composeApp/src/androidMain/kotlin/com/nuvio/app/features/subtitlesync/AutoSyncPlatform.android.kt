@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+
 package com.nuvio.app.features.subtitlesync
 
 import com.nuvio.app.features.addons.AddonHttpClientProvider
@@ -93,7 +95,7 @@ internal actual suspend fun <T> autoSyncHttpGet(
     }
 
     // Cancelling the caller while the body is read cancels the call, which aborts the read.
-    val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+    val cancelHandle = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { cause ->
         if (cause != null) call.cancel()
     }
     return try {

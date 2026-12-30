@@ -19,6 +19,9 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - **El progreso no se marca como visto al salirte cerca del final**: `isProgressComplete` (`WatchingPolicies.kt`) solo devuelve true si el video terminó (`isEnded`); `WatchProgressCompletionPercentThreshold` (`WatchProgressModels.kt`) vale `100f`, no `90f`. Tests ajustados: `WatchProgressRulesTest`, `InfusePlaybackTest`. Si Nuvio cambia esas reglas, vuelve a aplicarlo.
 - **Excepción (pedida por ella):** al pasar al SIGUIENTE capítulo estando en los créditos, el anterior sí queda visto (`flushBeforeEpisodeSwitch`, `PlayerNextEpisodeAutoPlay.kt`). Salir o cerrar cerca del final sigue sin marcarlo.
 - Pausa y salida se reintentan en Trakt, Simkl y MDBList.
+- **Atasco en 79 % (arreglado):** a Trakt/Simkl/MDBList se les manda como máximo 79 % si no terminó (`UnfinishedScrobbleMaxPercent`). `WatchProgressSourceProjection.kt` devuelve la posición real guardada en el dispositivo cuando el servidor trae ese tope. Si Nuvio cambia la proyección, conservarlo.
+- **Cortar la red al cancelar:** `invokeOnCompletion(onCancelling = true)` en `AndroidDownloadTransfer.kt`, `AddonPlatform.android.kt` y `AutoSyncPlatform.android.kt`. Sin `onCancelling` no se ejecuta mientras la lectura está bloqueada.
+- **Siguiente enlace si falla:** `tryNextAddonLinkAfterError` (`PlayerScreenRuntimeSourceFallback.kt`), llamado desde `onError` (`PlayerScreenRuntimeUi.kt`) y `showErrorUnlessSourceFallback`. Siempre activo, máximo 5 enlaces del mismo add-on.
 - **Cola sin internet** (`PendingScrobbleQueue.kt`): el coordinador anota pausa/salida antes de enviar. Si upstream cambia `TrackingScrobbleCoordinator` o los datos del evento, conservarlo. Los scrobblers deben lanzar error (no callar) si no hay conexión.
 - **Guardado del progreso en segundo plano**: `onSnapshot` (`PlayerScreenRuntimeUi.kt`) llama a `handlePlaybackSignalsInBackground()` cuando la app no está en pantalla (Compose no recompone ahí). La pausa de Trakt se anota en la app (`TraktScrobbleRepository.kt`) y mover la posición en pausa se reenvía (`sendMovedPausePosition`).
 
@@ -64,7 +67,7 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 
 ## Qué pasó en 1.1.0-beta.2 → 1.1.0-beta.4
 - 31 choques de texto en 4 grupos (config, app, AutoSync ×3), resueltos en entregas v02 a v07; revisión final en v08.
-- **Audio sync unificado (v09):** se borró la carpeta `features/player/audiosync/` de Gracie (23 archivos). Ahora solo existe el sistema de Nuvio (`features/audiosync/`), también para ExoPlayer: `AutoSyncPlayerCoordinator.android` usa `AudioSyncFallback.forExoPlayer(...)` (puede ser null si el ajuste está apagado). `AutoSyncExtractorsFactory` ya no añade su propia copia de audio: `PlayerEngine.android` ya la añade con `AudioSyncTaps`. Si la carpeta `player/audiosync` reaparece tras Update Nuvio, es vieja: bórrala.
+- **Audio sync unificado (v09):** se borró la carpeta `features/player/audiosync/` de Gracie (23 archivos). Ahora solo existe el sistema de Nuvio (`features/audiosync/`), también para ExoPlayer: `AutoSyncPlayerCoordinator.android` usa `AudioSyncFallback.forExoPlayer(...)` (puede ser null si el ajuste está apagado). `AutoSyncExtractorsFactory` ya no añade su propia copia de audio: `PlayerEngine.android` ya la añade con `AudioSyncTaps`. **Ojo (v05): esto quedó desactualizado.** Hoy el audio sync vive en `features/player/audiosync/` y el reproductor lo usa: NO borrar esa carpeta.
 - **Trampa de textos:** Nuvio y Gracie tienen cada uno un `audio_sync_strings.xml` (mismo nombre, distinto contenido). El workflow se quedó con el de Gracie y se perdieron los `audio_sync_setting_*`, `audio_sync_model_*`, `audio_sync_sampling_*` y `licenses_attributions_audio_sync_*` de Nuvio. Se recrearon en `audio_sync_nuvio_strings.xml` (values y values-es). Tras cada actualización compara los `Res.string.X` usados con los definidos.
 - Seek Preview: no reapareció. Idiomas: sin `uk`/`zh` nuevos.
 - Se devolvió `showFileSizeBadgesSnapshot` (la usa usenet).
@@ -79,3 +82,54 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - **Trampa:** además de los choques, el workflow dejó 43 claves repetidas FUERA de las marcas (rompen la compilación). Comprueba siempre claves repetidas en `values-es` contando todos los XML.
 - Código de Nuvio (`PlayerEngine.android.kt`, `DetailActionButtons.kt`, `DetailFloatingHeader.kt`) entró sin choques.
 - **Subtítulo al cambiar de decodificador** (`PlayerEngine.android.kt`, `addonSubtitleToReattach`): el `.also` va sobre el controlador ya envuelto por `autoSyncCoordinator.wrap`, y sin líneas guardadas (libass o aún cargando) llama a `setSubtitleUriWithRestoredAutoSync`. Si Nuvio toca esa zona, conservarlo.
+
+## Audio sync: arreglos de Gracie (v05)
+Si Nuvio cambia estos archivos de `features/player/audiosync/`, conservar:
+- `AudioSyncFallback.kt`: `settingsJob` se cancela en `release()`; tras cambiar de subtítulo no se reabre la sesión si el usuario ya se movió.
+- `AudioSubtitleSyncController.kt`: `recognizerLock` entre la carga del modelo de voz y `release()`.
+- `asr/AsrModel.kt`: el error de tamaño muestra los bytes reales.
+
+## Guardado del progreso (v06)
+- `WatchProgressRepository.persist()`: `persistedSequences` es por perfil (antes un contador único podía descartar el guardado de otro perfil). Conservar si Nuvio cambia la función.
+
+## Textos sin esperas (v07)
+- `DetailSeriesContent.kt` (`label`, `episodeBadge`) y `DebridSettingsPage.kt` (`templatePreview`) son `@Composable` y usan `stringResource` en vez de `runBlocking`. Conservar si Nuvio los toca.
+
+## Reintentos de descarga (v08)
+- `AndroidDownloadScheduler.kt`: si un intento reanuda y avanza 16 MB o más, el contador de reintentos vuelve a empezar (`madeDownloadProgress`); la espera entre reintentos crece de forma lineal. Conservar si Nuvio lo toca.
+
+## Aviso de capítulo del día (v09)
+- `EpisodeReleaseNotificationPlatform.android.kt`: al reprogramar no se cancela el aviso de hoy cuya hora ya llegó (`dueTodayNotificationIds`). Conservar si Nuvio lo toca.
+
+## Siguiente capítulo con add-ons lentos (v10)
+- `PlayerNextEpisodeAutoPlay.kt`: al vencer la espera sin ningún enlace, sigue esperando (tope `NEXT_EPISODE_HARD_TIMEOUT_MS`).
+- `PlayerStreamsRepository.kt`: `StreamConnectionFit.capture` recibe `parentMetaId`. Conservar ambos si Nuvio los toca.
+
+## Importar copia de ajustes (v11)
+- `SettingsBackup.kt`: rechaza JSON que no sea una copia (`isSettingsBackup`); add-ons vía `AddonRepository.restoreFromBackup`; recarga la sesión de Trakt.
+- `AddonSync.kt` (`editsToRestore`) y `AddonRepository.kt` (`restoreFromBackup`): conservar si Nuvio los toca.
+
+## Envíos pendientes de seguimiento (v12)
+- `TrackingScrobbleCoordinator.kt` (`sendRecorded`) y `PendingScrobbleQueue.kt` (`abandonSend`): un envío cortado a medias vuelve a poder reintentarse sin reiniciar la app.
+- `TrackingProviderCards.kt` y `MdbListProviderCard.kt`: al desconectar una cuenta se llama a `PendingScrobbleQueue.discard`. Conservar si Nuvio toca esas tarjetas.
+
+## Subtítulos (v13). Conservar si Nuvio toca estos archivos
+- `SubtitleFileCache.kt`: nombre de archivo con número (dos subtítulos no se pisan) y descargas de 4 en 4.
+- `SubtitleForwarder.kt`: si vence la espera, usa los subtítulos que ya llegaron. `SubtitleRepository.startFetch()` marca la carga antes de lanzar.
+- `PlayerScreenRuntimeSubtitleActions.kt`: la lista para sincronizar a mano usa `AutoSyncSubtitleHttp` (tildes) e ignora respuestas del subtítulo anterior.
+- `AddonSubtitleLoader.kt`: un campo raro no descarta todos los subtítulos del add-on.
+
+## Búsqueda, Descubrir y catálogo (v14). Conservar si Nuvio toca estos archivos
+- `SearchRepository.kt`: un catálogo sin coincidencias no es un error; si todo falla se puede repetir.
+- `SearchRepository.kt`, `CatalogRepository.kt`: si falla una página siguiente se conserva `nextSkip`; `SearchScreen.kt` y `CatalogScreen.kt` reintentan al volver a desplazarse.
+
+## Biblioteca (v15). Conservar si Nuvio toca estos archivos
+- `LibraryRepository.pullFromServer`: tras bajar, vuelve a subir lo pendiente.
+- `LibraryCalendarLoader.kt`: guarda la caché aunque se salga a medias.
+
+## Inicio (v16). Conservar si Nuvio toca este archivo
+- `HomeRepository.refresh`: carga los catálogos con 4 en marcha a la vez (no por grupos), para que uno lento no frene a los demás.
+
+## Compilación rápida (solo de Gracie)
+- `gradle.properties`: `gracie.fastBuild=true`. `androidApp/build.gradle.kts` lo usa para compilar solo `arm64-v8a`, sin lint de release ni símbolos nativos. Si Nuvio cambia `splits`, `lint` o `debugSymbolLevel`, conservarlo.
+- `release.yml`: con caché de Gradle y memoria/procesos según la RAM del runner.

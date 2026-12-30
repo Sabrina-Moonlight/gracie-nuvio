@@ -66,6 +66,7 @@ import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.tracking.PendingScrobbleQueue
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.simkl.SimklAuthError
 import com.nuvio.app.features.simkl.SimklAuthRepository
@@ -271,7 +272,10 @@ private fun TraktProviderCard(
         },
         onCancelAuthorization = TraktAuthRepository::onCancelAuthorization,
         onSyncRequested = onSyncRequested,
-        onDisconnect = TraktAuthRepository::onDisconnectRequested,
+        onDisconnect = {
+            PendingScrobbleQueue.discard(TrackingProviderId.TRAKT)
+            TraktAuthRepository.onDisconnectRequested()
+        },
         modifier = modifier,
     )
 }
@@ -316,7 +320,10 @@ private fun SimklProviderCard(
         onCancelAuthorization = SimklAuthRepository::onCancelAuthorization,
         onSyncRequested = onSyncRequested,
         onInfoRequested = onInfoRequested,
-        onDisconnect = SimklAuthRepository::onDisconnectRequested,
+        onDisconnect = {
+            PendingScrobbleQueue.discard(TrackingProviderId.SIMKL)
+            SimklAuthRepository.onDisconnectRequested()
+        },
         modifier = modifier,
     )
 }

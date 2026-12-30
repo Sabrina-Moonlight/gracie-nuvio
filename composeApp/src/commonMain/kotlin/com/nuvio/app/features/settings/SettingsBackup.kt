@@ -7,6 +7,7 @@ import com.nuvio.app.core.ui.CardDepthStyleRepository
 import com.nuvio.app.core.ui.CardDepthStyleStorage
 import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.core.ui.PosterCardStyleStorage
+import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.AddonStorage
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsStorage
@@ -28,6 +29,7 @@ import com.nuvio.app.features.streams.StreamBadgeSettingsStorage
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsStorage
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.trakt.TraktAuthRepository
 import com.nuvio.app.features.trakt.TraktAuthStorage
 import com.nuvio.app.features.trakt.TraktCommentsSettings
 import com.nuvio.app.features.trakt.TraktCommentsStorage
@@ -46,6 +48,7 @@ import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesStorage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -82,6 +85,10 @@ internal object SettingsBackup {
             return SettingsBackupResult.Error("empty")
         }
         return try {
+            // Gracie: cualquier otro JSON se leia como una copia vacia y borraba add-ons y ajustes.
+            if (!isSettingsBackup(json.parseToJsonElement(trimmed))) {
+                return SettingsBackupResult.Error("not_a_backup")
+            }
             val blob = json.decodeFromString(SettingsBackupBlob.serializer(), trimmed)
             if (blob.version < 1) {
                 return SettingsBackupResult.Error("unsupported_version")
@@ -227,14 +234,15 @@ internal object SettingsBackup {
 
         if (features.traktAuthPayload.isNotBlank()) {
             TraktAuthStorage.savePayload(profileId, features.traktAuthPayload)
+            TraktAuthRepository.onProfileChanged()
         }
 
         EpisodeReleaseNotificationsRepository.applyFromSyncEnabled(
             features.notificationsSettings.episodeReleaseAlertsEnabled,
         )
 
-        AddonStorage.saveInstalledAddonUrls(profileId, features.addons.installedUrls)
-        AddonStorage.saveAddonEnabledStates(profileId, features.addons.enabledStates)
+        // Gracie: a traves del repositorio, para que se vean ya y no los pise la lista anterior.
+        AddonRepository.restoreFromBackup(features.addons.installedUrls, features.addons.enabledStates)
 
         applyPlugins(features.plugins)
 
@@ -326,6 +334,10 @@ internal object SettingsBackup {
         P2pSettingsRepository.ensureLoaded()
     }
 }
+
+/** True for a document made by [SettingsBackup]: it has a version and some exported settings. */
+internal fun isSettingsBackup(root: JsonElement): Boolean =
+    root is JsonObject && "version" in root && (root["features"] as? JsonObject)?.isNotEmpty() == true
 
 internal sealed class SettingsBackupResult {
     data object Success : SettingsBackupResult()

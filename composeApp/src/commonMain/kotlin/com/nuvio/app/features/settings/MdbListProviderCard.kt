@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.format.formatLocalDateTime
+import com.nuvio.app.features.tracking.PendingScrobbleQueue
 import com.nuvio.app.features.mdblist.messageResource
 import com.nuvio.app.features.mdblist.MdbListAuthError
 import com.nuvio.app.features.mdblist.MdbListSyncError
@@ -64,7 +65,10 @@ internal fun MdbListProviderCard(modifier: Modifier = Modifier) {
         onConnectRequested = { MdbListTracker.account.connect(auth.scope) },
         onResumeAuthorization = { MdbListTracker.account.resumePolling(auth.scope) },
         onCancelAuthorization = { MdbListTracker.account.cancel(auth.scope) },
-        onDisconnect = { scope.launch { MdbListTracker.account.disconnect(auth.scope) } },
+        onDisconnect = {
+            PendingScrobbleQueue.discard(TrackingProviderId.MDBLIST)
+            scope.launch { MdbListTracker.account.disconnect(auth.scope) }
+        },
         onSyncRequested = {
             scope.launch {
                 WatchProgressSourceCoordinator.refreshProviderAndActiveSource(

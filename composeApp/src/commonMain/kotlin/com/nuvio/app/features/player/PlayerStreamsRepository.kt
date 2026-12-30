@@ -253,7 +253,7 @@ object PlayerStreamsRepository {
         val connectionFit = StreamConnectionFit.capture(
             type = type,
             videoId = videoId,
-            parentMetaId = null,
+            parentMetaId = parentMetaId,
             season = season,
             episode = episode,
         )

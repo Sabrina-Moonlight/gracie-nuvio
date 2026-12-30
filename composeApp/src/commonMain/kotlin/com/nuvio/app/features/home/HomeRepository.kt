@@ -25,11 +25,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlin.math.absoluteValue
 import kotlin.random.Random
 
@@ -104,37 +106,37 @@ object HomeRepository {
             val attemptedKeys = mutableSetOf<String>()
             var heroSourcesPublished = false
             var firstErrorMessage: String? = null
-            var batchIndex = 0
-
-            prioritizedRequests.chunked(HOME_CATALOG_FETCH_BATCH_SIZE).forEach { batch ->
-                if (activeRequestKey != requestKey) return@launch
-                val results = batch.map { request ->
-                    async {
-                        request to runCatching {
-                            request.toSection(forceRefresh = force)
+            // Siempre hay varios catálogos en marcha, en orden de prioridad: uno lento ya no
+            // frena a los que vienen detrás (antes se esperaba a cada grupo completo).
+            val results = Channel<Pair<HomeCatalogDefinition, Result<HomeCatalogSection>>>(Channel.UNLIMITED)
+            val permits = Semaphore(HOME_CATALOG_FETCH_CONCURRENCY)
+            launch {
+                prioritizedRequests.forEach { request ->
+                    permits.acquire()
+                    launch {
+                        try {
+                            results.send(request to runCatching { request.toSection(forceRefresh = force) })
+                        } finally {
+                            permits.release()
                         }
                     }
-                }.awaitAll()
+                }
+            }
 
+            for (completed in 1..prioritizedRequests.size) {
+                val (request, result) = results.receive()
                 if (activeRequestKey != requestKey) return@launch
 
-                results.mapNotNull { (request, result) ->
-                    result.getOrNull()?.let { section -> request.cacheKey to section }
-                }.forEach { (cacheKey, section) ->
-                    loadedSections[cacheKey] = section
-                }
+                result.getOrNull()?.let { section -> loadedSections[request.cacheKey] = section }
                 if (firstErrorMessage == null) {
-                    firstErrorMessage = results.firstNotNullOfOrNull { (_, result) ->
-                        result.exceptionOrNull()?.message
-                    }
+                    firstErrorMessage = result.exceptionOrNull()?.message
                 }
-                batch.mapTo(attemptedKeys, HomeCatalogDefinition::cacheKey)
+                attemptedKeys.add(request.cacheKey)
                 val heroSourcesResolved = attemptedKeys.containsAll(heroSourceKeys)
                 cachedSections = loadedSections.toMap()
                 lastErrorMessage = firstErrorMessage
                 if (
-                    batchIndex == 0 ||
-                    (batchIndex + 1) % HOME_CATALOG_PUBLISH_INTERVAL == 0 ||
+                    completed % HOME_CATALOG_PUBLISH_INTERVAL == 0 ||
                     (heroSourcesResolved && !heroSourcesPublished)
                 ) {
                     publishCurrentState(
@@ -144,7 +146,6 @@ object HomeRepository {
                     )
                     heroSourcesPublished = heroSourcesResolved
                 }
-                batchIndex++
             }
 
             if (activeRequestKey != requestKey) return@launch
@@ -500,9 +501,9 @@ object HomeRepository {
 private const val HOME_HERO_ITEM_LIMIT = 8
 private const val HOME_COLLECTION_HERO_SOURCE_LIMIT = 6
 private const val HOME_COLLECTION_HERO_SOURCE_ITEM_LIMIT = 8
-private const val HOME_CATALOG_FETCH_BATCH_SIZE = 4
+private const val HOME_CATALOG_FETCH_CONCURRENCY = 4
 private const val HOME_CATALOG_PREVIEW_FETCH_LIMIT = 18
-private const val HOME_CATALOG_PUBLISH_INTERVAL = 2
+private const val HOME_CATALOG_PUBLISH_INTERVAL = 4
 
 private fun prioritizeDefinitions(
     definitions: List<HomeCatalogDefinition>,

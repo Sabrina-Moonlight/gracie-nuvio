@@ -73,6 +73,19 @@ class AndroidDownloadTransferTest {
     }
 
     @Test
+    fun completePartialFileIsNotDownloadedAgain(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */5"))
+            val directory = temporary.newFolder()
+            File(directory, "video.mkv.part").writeText("hello")
+            val output = transferAndroidDownload(downloadItem(server.url("/video").toString()), directory,
+                null, onHeaders = { _, _ -> }, onProgress = { _, _ -> })
+            assertEquals("hello", output.readText())
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun mismatchedRangeDoesNotCorruptThePartialFile(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 2-4/5").setBody("bad"))
@@ -117,6 +130,15 @@ class AndroidDownloadTransferTest {
             assertEquals(1L, File(directory, "video.mkv.part").length())
             assertFalse(File(directory, "video.mkv").exists())
         }
+    }
+
+    @Test
+    fun onlyResumedProgressRestoresRetries() {
+        val mb = 1024L * 1024L
+        assertTrue(madeDownloadProgress(100 * mb, 100 * mb, 200 * mb))
+        assertFalse(madeDownloadProgress(100 * mb, 100 * mb, 101 * mb))
+        assertFalse(madeDownloadProgress(100 * mb, 0L, 90 * mb))
+        assertFalse(madeDownloadProgress(0L, null, 0L))
     }
 
     @Test

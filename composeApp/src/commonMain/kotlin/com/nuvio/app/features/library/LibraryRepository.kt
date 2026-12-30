@@ -249,6 +249,8 @@ object LibraryRepository {
                     }
                 }
                 pullLibraryDelta(serializedToken, profileId)
+                // Lo que no llegó a subirse (sin internet, app cerrada) se vuelve a enviar aquí.
+                if (isActiveOperation(serializedToken)) pushToServer(localState.snapshot())
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {

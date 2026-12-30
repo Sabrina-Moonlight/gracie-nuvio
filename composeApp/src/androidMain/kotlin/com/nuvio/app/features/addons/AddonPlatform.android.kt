@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+
 package com.nuvio.app.features.addons
 
 import android.content.Context
@@ -321,7 +323,7 @@ actual suspend fun httpRequestRaw(
         }
 
         val call = client.newCall(request)
-        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion(onCancelling = true) { cause ->
             if (cause is CancellationException) {
                 call.cancel()
             }

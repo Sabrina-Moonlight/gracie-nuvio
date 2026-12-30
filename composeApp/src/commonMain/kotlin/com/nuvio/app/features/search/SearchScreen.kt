@@ -67,6 +67,7 @@ import com.nuvio.app.features.watched.WatchedRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -181,6 +182,8 @@ fun SearchScreen(
                 lastVisible >= layoutInfo.totalItemsCount - 4
             }
             .distinctUntilChanged()
+            // Tras un fallo se espera a que vuelva a desplazarse, para no reintentar sin parar.
+            .drop(if (discoverUiState.errorMessage != null) 1 else 0)
             .filter { it && discoverUiState.canLoadMore && !discoverUiState.isLoading }
             .collect {
                 SearchRepository.loadMoreDiscover()

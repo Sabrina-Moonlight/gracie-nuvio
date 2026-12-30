@@ -165,8 +165,9 @@ internal object AsrModel {
             }
             connection.disconnect()
             if (partial.length() != expectedSize) {
+                val actualSize = partial.length()
                 partial.delete()
-                return "size ${partial.length()} != $expectedSize"
+                return "size $actualSize != $expectedSize"
             }
             if (!partial.renameTo(target)) return "could not save file"
             null

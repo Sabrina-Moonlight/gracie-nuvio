@@ -137,15 +137,12 @@ object SearchRepository {
                 append(ref.connection.selectedLibraries(ref.kind).joinToString(",") { it.id })
             }
         }
-        val loaders: List<suspend () -> HomeCatalogSection> =
+        // Un catálogo sin coincidencias devuelve null: no es un fallo.
+        val loaders: List<suspend () -> HomeCatalogSection?> =
             requests.map { request -> suspend { request.toSection(forceRefresh = forceRefresh) } } +
                 serverSearches.map { ref ->
                     suspend {
-                        ServerCatalog.searchSection(ref, normalizedQuery).also { section ->
-                            require(section.items.isNotEmpty()) {
-                                getString(Res.string.search_error_no_results_for_catalog, section.title)
-                            }
-                        }
+                        ServerCatalog.searchSection(ref, normalizedQuery).takeIf { it.items.isNotEmpty() }
                     }
                 }
         if (canReuseRequestState(forceRefresh, requestKey, lastRequestKey)) return
@@ -207,6 +204,8 @@ object SearchRepository {
             val firstFailure = completedResults.firstNotNullOfOrNull { result -> result.error?.let { it.serverMessage() ?: it.message } }
             val allFailed = completedResults.isNotEmpty() && completedResults.all { it.error != null }
 
+            // Si todo falló, volver a la pantalla o repetir la búsqueda debe intentarlo otra vez.
+            if (allFailed) lastRequestKey = null
             _uiState.value = SearchUiState(
                 isLoading = sections.isEmpty() && hasPendingAddonManifests,
                 sections = sections,
@@ -474,7 +473,7 @@ object SearchRepository {
                 }
         }
 
-    private suspend fun SearchCatalogRequest.toSection(forceRefresh: Boolean): HomeCatalogSection {
+    private suspend fun SearchCatalogRequest.toSection(forceRefresh: Boolean): HomeCatalogSection? {
         val manifest = requireNotNull(addon.manifest)
         val page = fetchCatalogPage(
             manifestUrl = manifest.transportUrl,
@@ -488,9 +487,7 @@ object SearchRepository {
             it.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.SEARCH)
         }
         val items = page.items.withCustomPosterUrls(posterPattern)
-        require(items.isNotEmpty()) {
-            getString(Res.string.search_error_no_results_for_catalog, catalogName)
-        }
+        if (items.isEmpty()) return null
 
         return HomeCatalogSection(
             key = "${manifest.id}:search:$type:$catalogId:${query.lowercase()}",
@@ -622,7 +619,8 @@ object SearchRepository {
                     _discoverUiState.value = latest.copy(
                         items = if (reset) emptyList() else latest.items,
                         isLoading = false,
-                        nextSkip = null,
+                        // Si falló una página siguiente, se conserva para poder reintentarla.
+                        nextSkip = if (reset) null else requestedSkip,
                         emptyStateReason = DiscoverEmptyStateReason.RequestFailed,
                         errorMessage = error.message ?: getString(Res.string.discover_empty_load_failed_message),
                     )

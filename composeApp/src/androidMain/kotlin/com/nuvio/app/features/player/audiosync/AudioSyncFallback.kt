@@ -88,6 +88,8 @@ internal class AudioSyncFallback(
     private var ticker: Job? = null
     private var takeOverJob: Job? = null
     private var unconfirmedJob: Job? = null
+    /** Gracie: se cancela en [release]; el scope del reproductor vive mas que este objeto. */
+    private var settingsJob: Job? = null
     @Volatile private var audioSpoke = false
     /** Gracie: the audio just switched to a better subtitle; its "switched" bubble must not be replaced by "confirmed". */
     @Volatile private var announcedSwitch = false
@@ -117,7 +119,7 @@ internal class AudioSyncFallback(
         controller.onAudioTrackSelected(player.currentTracks.selectedAudioFormat())
         AudioSyncTaps.attach(controller)
         // Turned off in Settings mid-playback: the subtitle goes back to AutoSync's (original) timing.
-        scope.launch {
+        settingsJob = scope.launch {
             AudioSyncSettings.fallbackEnabled.collect { enabled -> if (!enabled && target.get() != null) stop() }
         }
     }
@@ -233,6 +235,7 @@ internal class AudioSyncFallback(
     }
 
     fun release() {
+        settingsJob?.cancel()
         stop()
         player.removeListener(trackListener)
         AudioSyncTaps.detach(controller)
@@ -289,7 +292,8 @@ internal class AudioSyncFallback(
             val generation = sidecar.currentGenerationFor(url)
             if (!committed || generation == null) return@launch
             AutoSyncSyncedSubtitle.clear()
-            target.set(Target(url, cues, generation))
+            val replacement = Target(url, cues, generation)
+            target.set(replacement)
             appliedModel = null
             onSubtitleReplaced(url)
             // Gracie: antes el cambio era silencioso (solo salia en las estadisticas). Ahora avisa en la burbuja.
@@ -299,6 +303,8 @@ internal class AudioSyncFallback(
                 AutoSyncBubbleKind.Success,
                 getString(Res.string.autosync_toast_synced_replaced),
             )
+            // Gracie: mientras se preparaba el aviso pudo cambiar de subtitulo: no reabrir la sesion.
+            if (target.get() !== replacement) return@launch
             // The new session adopts the mapping the switch was decided with.
             controller.rememberSalt = ""
             controller.startSession(url, cues)

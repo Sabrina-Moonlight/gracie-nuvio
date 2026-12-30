@@ -68,6 +68,7 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import nuvio.composeapp.generated.resources.*
@@ -132,6 +133,8 @@ fun CatalogScreen(
                 lastVisible >= layoutInfo.totalItemsCount - 6
             }
             .distinctUntilChanged()
+            // Tras un fallo se espera a que vuelva a desplazarse, para no reintentar sin parar.
+            .drop(if (uiState.errorMessage != null) 1 else 0)
             .filter { it && uiState.canLoadMore && !uiState.isLoading }
             .collect {
                 CatalogRepository.loadMore()

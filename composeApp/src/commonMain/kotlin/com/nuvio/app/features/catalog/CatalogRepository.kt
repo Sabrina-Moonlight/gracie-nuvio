@@ -194,12 +194,15 @@ object CatalogRepository {
                     )
                 },
                 onFailure = { error ->
+                    // Una carga cancelada por otra más nueva no debe pisar su estado.
+                    if (error is CancellationException) throw error
                     if (activeRequest != request) return@fold
 
                     _uiState.value = current.copy(
                         items = if (reset) emptyList() else current.items,
                         isLoading = false,
-                        nextSkip = null,
+                        // Si falló una página siguiente, se conserva para poder reintentarla.
+                        nextSkip = if (reset) null else requestedSkip,
                         errorMessage = error.serverMessage() ?: error.message ?: getString(Res.string.catalog_load_failed),
                     )
                 },

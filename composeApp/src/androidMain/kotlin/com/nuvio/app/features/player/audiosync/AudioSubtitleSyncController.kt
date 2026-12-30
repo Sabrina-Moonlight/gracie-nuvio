@@ -111,6 +111,8 @@ internal class AudioSubtitleSyncController(
     @Volatile
     private var recognizer: SpeechToText? = null
     private val recognizerLoading = AtomicBoolean(false)
+    /** Gracie: que [release] y la carga del modelo no se crucen y lo dejen en memoria para siempre. */
+    private val recognizerLock = Any()
 
     @Volatile
     private var recognizerFailed = false
@@ -634,8 +636,10 @@ internal class AudioSubtitleSyncController(
         fetchPool.shutdownNow()
         // Shared with later players and closed only after a while unused, so a worker that is
         // mid-decode finishes safely and the next episode starts with the model loaded.
-        if (recognizer != null) SharedRecognizer.release()
-        recognizer = null
+        synchronized(recognizerLock) {
+            if (recognizer != null) SharedRecognizer.release()
+            recognizer = null
+        }
     }
 
     /** Subtitles the user could pick; English ones become recognition references. */
@@ -982,13 +986,16 @@ internal class AudioSubtitleSyncController(
                     recognizerStatus = "loading model…"
                     val startedAt = SystemClock.elapsedRealtime()
                     val loaded = SharedRecognizer.acquire(AsrModel.directory(appContext), RECOGNIZER_THREADS)
-                    if (released) {
+                    val kept = synchronized(recognizerLock) {
+                        if (!released) recognizer = loaded
+                        !released
+                    }
+                    if (!kept) {
                         SharedRecognizer.release()
                         return@execute
                     }
                     val seconds = (SystemClock.elapsedRealtime() - startedAt) / 100 / 10.0
                     recognizerReady = if (alreadyLoaded) "ready" else "ready (loaded in ${seconds}s)"
-                    recognizer = loaded
                     asr?.setRecognizer(loaded)
                     SyncLog.i("speech recognizer $recognizerReady")
                 } catch (error: Throwable) {

@@ -354,6 +354,12 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 if (!autoSelectTriggered) {
                     tryFinalSelect(PlayerStreamsRepository.episodeStreamsState.value.groups)?.let(::selectStream)
                 }
+                // Gracie: si aun no ha llegado ningun enlace se sigue esperando, como en la pantalla
+                // de enlaces; antes un add-on lento dejaba sin reproduccion automatica.
+                val current = PlayerStreamsRepository.episodeStreamsState.value
+                if (!autoSelectTriggered && current.isAnyLoading && current.groups.all { it.streams.isEmpty() }) {
+                    withTimeoutOrNull(NEXT_EPISODE_HARD_TIMEOUT_MS - timeoutMs) { autoSelectSettled.await() }
+                }
             }
             innerJob.cancel()
             if (selectedStream == null && !autoSelectTriggered) {

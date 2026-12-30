@@ -70,6 +70,31 @@ internal fun List<AddonRow>.applyEdits(edits: List<AddonEdit>): List<AddonRow> {
     return rows
 }
 
+/**
+ * Gracie: the edits that leave this list like the one in a settings backup (same add-ons, order and
+ * enabled flags). An empty backup list changes nothing.
+ */
+internal fun List<AddonRow>.editsToRestore(urls: List<String>, enabled: Map<String, Boolean>): List<AddonEdit> {
+    val target = urls.map(::ensureManifestSuffix).distinct()
+    if (target.isEmpty()) return emptyList()
+    val flags = enabled.mapKeys { ensureManifestSuffix(it.key) }
+    val current = map { it.manifestUrl }
+    val edits = mutableListOf<AddonEdit>()
+    current.filterNot { it in target }.forEach { edits += AddonEdit.Remove(it) }
+    target.filterNot { it in current }.forEach { edits += AddonEdit.Install(it, "") }
+    if (applyEdits(edits).map { it.manifestUrl } != target) {
+        for (index in 1 until target.size) {
+            edits += AddonEdit.Move(target[index], target[index - 1], after = true)
+        }
+    }
+    val rows = applyEdits(edits).associateBy { it.manifestUrl }
+    target.forEach { url ->
+        val wanted = flags[url] ?: true
+        if (rows[url]?.enabled != wanted) edits += AddonEdit.SetEnabled(url, wanted)
+    }
+    return edits
+}
+
 @Serializable
 internal data class AddonAccount(val userId: String, val server: String)
 

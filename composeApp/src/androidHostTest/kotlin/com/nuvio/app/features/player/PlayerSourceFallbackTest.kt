@@ -69,6 +69,15 @@ class PlayerSourceFallbackTest {
     }
 
     @Test
+    fun nextAddonLinkFollowsTheFailedOne() {
+        val failed = candidates[1]
+
+        val next = nextAddonLinkCandidate(candidates, failed.url!!, null, null, null, emptySet())
+
+        assertEquals(candidates[2], next)
+    }
+
+    @Test
     fun noCandidateWhenEverySourceWasTried() {
         val tried = candidates.mapNotNull { it.playerSourceIdentityKey() }.toSet()
 

@@ -128,6 +128,35 @@ internal object PendingScrobbleQueue {
         flushSoon()
     }
 
+    /**
+     * El envío se cortó a medias (se salió del reproductor o cambió la cuenta): lo anotado sigue
+     * guardado y vuelve a poder reintentarse. Sin esto quedaba bloqueado hasta reiniciar la app.
+     */
+    suspend fun abandonSend(
+        action: TrackingScrobbleAction,
+        event: TrackingScrobbleEvent,
+        providers: List<TrackingProviderId>,
+        sentAtMs: Long,
+    ) {
+        lock.withLock {
+            providers.forEach { provider ->
+                if (action == TrackingScrobbleAction.START) starting -= "${provider.storageId}|${event.videoKey()}"
+                inFlight -= pendingFor(provider, action, event, sentAtMs)
+            }
+        }
+        flushSoon()
+    }
+
+    /** Al desconectar una cuenta: lo pendiente no debe acabar en la que se conecte después. */
+    fun discard(providerId: TrackingProviderId) {
+        val profileId = ProfileRepository.activeProfileId
+        scope.launch {
+            lock.withLock {
+                save(profileId, load(profileId).filterNot { it.providerId == providerId.storageId })
+            }
+        }
+    }
+
     // El número de reproducción no vale tras reiniciar la app: se guarda a cero.
     private fun pendingFor(
         provider: TrackingProviderId,

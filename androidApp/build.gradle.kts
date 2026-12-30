@@ -50,6 +50,14 @@ val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
 
+// Gracie: compilación personal rápida (gradle.properties). Solo arm64, sin lint ni símbolos nativos.
+val gracieFastBuild = providers.gradleProperty("gracie.fastBuild").map(String::toBoolean).getOrElse(false)
+val releaseAbis = if (gracieFastBuild) {
+    arrayOf("arm64-v8a")
+} else {
+    arrayOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+}
+
 android {
     namespace = "com.nuvio.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -128,7 +136,7 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(*releaseAbis)
             isUniversalApk = false
         }
     }
@@ -146,7 +154,7 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
             ndk {
-                debugSymbolLevel = "FULL"
+                debugSymbolLevel = if (gracieFastBuild) "NONE" else "FULL"
             }
         }
         create("benchmark") {
@@ -157,6 +165,10 @@ android {
             isShrinkResources = true
             matchingFallbacks += "release"
         }
+    }
+
+    lint {
+        checkReleaseBuilds = !gracieFastBuild
     }
 
     compileOptions {

@@ -40,6 +40,36 @@ class WatchProgressSourceProjectionTest {
         assertEquals(nuvioEntries, projected)
     }
 
+    @Test
+    fun `provider position held at the cap takes the further local position`() {
+        val local = entry(parentMetaId = "show", updatedAt = 1_000L).copy(lastPositionMs = 93L)
+        val provider = entry(parentMetaId = "show", updatedAt = 2_000L)
+            .copy(lastPositionMs = 0L, durationMs = 0L, progressPercent = 79f)
+
+        val projected = projectWatchProgressSourceEntries(
+            source = WatchProgressSource.TRAKT,
+            nuvioEntries = listOf(local),
+            providerEntries = listOf(provider),
+        ).single()
+
+        assertEquals(93L, projected.lastPositionMs)
+        assertEquals(100L, projected.durationMs)
+    }
+
+    @Test
+    fun `newer provider position at the cap stays as it is`() {
+        val local = entry(parentMetaId = "show", updatedAt = 1_000L).copy(lastPositionMs = 93L)
+        val provider = entry(parentMetaId = "show", updatedAt = 3_600_000L).copy(progressPercent = 79f)
+
+        val projected = projectWatchProgressSourceEntries(
+            source = WatchProgressSource.SIMKL,
+            nuvioEntries = listOf(local),
+            providerEntries = listOf(provider),
+        ).single()
+
+        assertEquals(provider, projected)
+    }
+
     private fun entry(
         parentMetaId: String,
         updatedAt: Long = 1L,

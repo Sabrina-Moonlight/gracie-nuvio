@@ -86,49 +86,53 @@ internal fun loadLibraryCalendar(
         return LibraryCalendarSnapshot(byDate, monthCounts, loading)
     }
     emit(snapshot(pending.isNotEmpty()))
-    if (pending.isNotEmpty()) {
-        coroutineScope {
-            val work = Channel<LibraryItem>(WorkerCount)
-            val results = Channel<Pair<LibraryItem, List<MetaVideo>?>>(WorkerCount)
-            launch {
-                try { pending.forEach { work.send(it) } } finally { work.close() }
-            }
-            repeat(minOf(WorkerCount, pending.size)) {
+    try {
+        if (pending.isNotEmpty()) {
+            coroutineScope {
+                val work = Channel<LibraryItem>(WorkerCount)
+                val results = Channel<Pair<LibraryItem, List<MetaVideo>?>>(WorkerCount)
                 launch {
-                    for (item in work) {
-                        val videos = try {
-                            withTimeoutOrNull(30_000L) { fetch(item) }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            null
+                    try { pending.forEach { work.send(it) } } finally { work.close() }
+                }
+                repeat(minOf(WorkerCount, pending.size)) {
+                    launch {
+                        for (item in work) {
+                            val videos = try {
+                                withTimeoutOrNull(30_000L) { fetch(item) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                            results.send(item to videos)
                         }
-                        results.send(item to videos)
                     }
                 }
-            }
-            var lastPublish = Long.MIN_VALUE
-            repeat(pending.size) {
-                val (item, videos) = results.receive()
-                if (videos != null) {
-                    val key = libraryCalendarItemKey(item)
-                    val entry = LibraryCalendarCacheEntry(now(), videos.map(LibraryCalendarVideo::from))
-                    entries[key] = entry
-                    eventsByItem[key] = calendarEvents(item, entry)
-                    // Publish the first success immediately, then coalesce bursts of fast responses.
-                    val time = now()
-                    if (lastPublish == Long.MIN_VALUE || time - lastPublish >= 200L) {
-                        emit(snapshot(true))
-                        lastPublish = time
+                var lastPublish = Long.MIN_VALUE
+                repeat(pending.size) {
+                    val (item, videos) = results.receive()
+                    if (videos != null) {
+                        val key = libraryCalendarItemKey(item)
+                        val entry = LibraryCalendarCacheEntry(now(), videos.map(LibraryCalendarVideo::from))
+                        entries[key] = entry
+                        eventsByItem[key] = calendarEvents(item, entry)
+                        // Publish the first success immediately, then coalesce bursts of fast responses.
+                        val time = now()
+                        if (lastPublish == Long.MIN_VALUE || time - lastPublish >= 200L) {
+                            emit(snapshot(true))
+                            lastPublish = time
+                        }
                     }
                 }
+                results.close()
             }
-            results.close()
         }
+    } finally {
+        // Also runs when the screen closes mid-load, so titles already fetched are not downloaded again.
+        // Failed titles keep their old timestamps and are retried on the next open/refresh.
+        // Replacing this single payload also prunes removed titles instead of leaking cache generations.
+        if (entries != cached) runCatching { save(profileId, calendarJson.encodeToString(entries)) }
     }
-    // Failed titles keep their old timestamps and are retried on the next open/refresh.
-    // Replacing this single payload also prunes removed titles instead of leaking cache generations.
-    if (entries != cached) runCatching { save(profileId, calendarJson.encodeToString(entries)) }
     emit(snapshot(false))
 }
 

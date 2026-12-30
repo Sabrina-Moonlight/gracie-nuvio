@@ -2,9 +2,11 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.core.i18n.localizedNoSubtitleLinesFound
 import com.nuvio.app.core.i18n.localizedSubtitleLinesLoadError
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
+import com.nuvio.app.features.subtitlesync.AutoSyncSubtitleHttp
 import kotlinx.coroutines.launch
+
+private const val SUBTITLE_SYNC_MAX_BYTES = 5 * 1024 * 1024
 
 internal fun PlayerScreenRuntime.fetchAddonSubtitlesForActiveItem() {
     // Gracie: en un capitulo descargado tambien se vuelve a buscar en los addons (si hay red);
@@ -72,12 +74,18 @@ internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false
     subtitleAutoSyncState = subtitleAutoSyncState.copy(isLoading = true, errorMessage = null)
     scope.launch {
         val result = runCatching {
-            val body = httpGetTextWithHeaders(
+            // Detecta la codificación (UTF-8, Latin-1...) para que las tildes no salgan rotas.
+            val response = AutoSyncSubtitleHttp.get(
                 url = subtitle.url,
-                headers = sanitizePlaybackHeaders(activeSourceHeaders),
+                headers = mapOf("Accept" to "*/*") + sanitizePlaybackHeaders(activeSourceHeaders),
+                maxResponseBodyBytes = SUBTITLE_SYNC_MAX_BYTES,
+                languageHint = subtitle.language,
             )
-            fixSubtitleSyncCuesForDisplay(PlayerSubtitleCueParser.parse(body, subtitle.url))
+            check(response.status in 200..299) { localizedSubtitleLinesLoadError() }
+            fixSubtitleSyncCuesForDisplay(PlayerSubtitleCueParser.parse(response.body, subtitle.url))
         }
+        // Mientras cargaba se eligió otro subtítulo: estas líneas ya no corresponden.
+        if (selectedAddonSubtitle?.url != subtitle.url) return@launch
         result.fold(
             onSuccess = { cues ->
                 subtitleAutoSyncState = subtitleAutoSyncState.copy(

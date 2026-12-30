@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -24,34 +25,30 @@ object SubtitleForwarder {
         timeoutMs: Long = 10_000L,
     ): List<SubtitleInput>? {
         return try {
+            SubtitleRepository.fetchAddonSubtitles(type, videoId, extras)
+
+            // Si un add-on tarda demasiado, se usan los subtítulos que ya llegaron de los demás.
             withTimeoutOrNull(timeoutMs) {
-                SubtitleRepository.fetchAddonSubtitles(type, videoId, extras)
-
-                // Give the internal coroutine a chance to start and set isLoading = true
-                kotlinx.coroutines.delay(50)
-
-                // Wait for loading to complete (isLoading goes from true back to false)
-                // If it's already false (fetch completed very quickly or never started), skip waiting
-                if (SubtitleRepository.isLoading.value) {
-                    SubtitleRepository.isLoading.first { !it }
-                }
-
-                val allSubtitles = SubtitleRepository.addonSubtitles.value
-
-                val filtered = allSubtitles.filter { subtitle ->
-                    languageMatchesPreference(subtitle.language, preferredLanguage) ||
-                        (secondaryLanguage != null &&
-                            languageMatchesPreference(subtitle.language, secondaryLanguage))
-                }
-
-                filtered.map { subtitle ->
-                    SubtitleInput(
-                        url = subtitle.url,
-                        name = subtitle.display,
-                        lang = subtitle.language,
-                    )
-                }
+                SubtitleRepository.isLoading.first { !it }
             }
+
+            val allSubtitles = SubtitleRepository.addonSubtitles.value
+
+            val filtered = allSubtitles.filter { subtitle ->
+                languageMatchesPreference(subtitle.language, preferredLanguage) ||
+                    (secondaryLanguage != null &&
+                        languageMatchesPreference(subtitle.language, secondaryLanguage))
+            }
+
+            filtered.map { subtitle ->
+                SubtitleInput(
+                    url = subtitle.url,
+                    name = subtitle.display,
+                    lang = subtitle.language,
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Exception) {
             null
         }
