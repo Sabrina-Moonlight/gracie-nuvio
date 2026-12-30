@@ -18,9 +18,8 @@ jobs:
           distribution: 'temurin'
 
       - name: Set Up Gradle
+        # Guarda dependencias y resultados de Gradle para la siguiente compilación.
         uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-disabled: true
 
       # El runner gratis tiene ~7 GB de RAM. Agregamos 10 GB de swap para que Gradle no sea matado (exit 143).
       - name: Add swap
@@ -108,15 +107,18 @@ jobs:
           echo "## Version del APK: $V (codigo $C) - rama: ${{ github.ref_name }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build Full Release APKs
-        # Memoria bajada a lo que cabe en el runner (gradle.properties pide 12 GB + 8 GB, no caben).
+        # La memoria y los procesos se ajustan al runner (gradle.properties pide más de lo que cabe).
         # Kotlin corre dentro del mismo proceso de Gradle: un solo JVM, sin daemon.
-        run: >
-          ./gradlew :androidApp:assembleFullRelease
-          --no-daemon --max-workers=2
-          -Dorg.gradle.jvmargs="-Xmx4608m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-          -Pkotlin.compiler.execution.strategy=in-process
-          -Pkotlin.native.jvmArgs=-Xmx1g
-          --console=plain --warning-mode summary --stacktrace
+        run: |
+          RAM_GB=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
+          if [ "$RAM_GB" -ge 14 ]; then HEAP=9216m; WORKERS=4; else HEAP=4608m; WORKERS=2; fi
+          echo "Runner: ${RAM_GB} GB de RAM, $(nproc) CPU. Gradle: $HEAP, $WORKERS procesos."
+          ./gradlew :androidApp:assembleFullRelease \
+            --no-daemon --max-workers="$WORKERS" \
+            -Dorg.gradle.jvmargs="-Xmx$HEAP -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -Pkotlin.native.jvmArgs=-Xmx1g \
+            --console=plain --warning-mode summary --stacktrace
 
       - name: Show APK signing fingerprint
         run: |
