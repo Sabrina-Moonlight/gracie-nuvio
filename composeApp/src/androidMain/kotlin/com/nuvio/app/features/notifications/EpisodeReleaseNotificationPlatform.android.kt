@@ -141,18 +141,10 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
         withContext(Dispatchers.IO) {
             val workManager = WorkManager.getInstance(context)
-            val nowEpochMs = System.currentTimeMillis()
-            // Gracie: el aviso de hoy que ya toca puede estar aun en cola (Android lo retrasa para
-            // ahorrar bateria). No se cancela, porque pasada la hora no se vuelve a programar.
-            val today = LocalDate.now().toString()
-            val pendingToday = dueTodayNotificationIds(
-                trackedIds = preferences(context).getStringSet(scopedScheduledIdsKey(), emptySet()).orEmpty(),
-                todayIsoDate = today,
-                isPastNotificationTime = triggerAtEpochMs(today)?.let { it <= nowEpochMs } == true,
-            )
-            cancelTrackedWork(workManager, keep = pendingToday)
+            cancelTrackedWork(workManager)
 
-            val scheduledIds = pendingToday.toMutableList()
+            val nowEpochMs = System.currentTimeMillis()
+            val scheduledIds = mutableListOf<String>()
 
             requests.forEach { request ->
                 val triggerAtEpochMs = triggerAtEpochMs(request.releaseDateIso) ?: return@forEach
@@ -261,12 +253,11 @@ internal actual object EpisodeReleaseNotificationPlatform {
         )
     }
 
-    private fun cancelTrackedWork(workManager: WorkManager, keep: Set<String> = emptySet()) {
+    private fun cancelTrackedWork(workManager: WorkManager) {
         val context = appContext ?: return
         preferences(context)
             .getStringSet(scopedScheduledIdsKey(), emptySet())
             .orEmpty()
-            .filterNot { it in keep }
             .forEach { requestId ->
                 awaitOperation(workManager.cancelUniqueWork(uniqueWorkName(requestId)))
             }
@@ -310,11 +301,3 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
     private fun uniqueWorkName(requestId: String): String = "$workTag:$requestId"
 }
-
-/** Ids (they end in their release date) of today's notifications once their time has come. */
-internal fun dueTodayNotificationIds(
-    trackedIds: Set<String>,
-    todayIsoDate: String,
-    isPastNotificationTime: Boolean,
-): Set<String> =
-    if (isPastNotificationTime) trackedIds.filterTo(mutableSetOf()) { it.endsWith("-$todayIsoDate") } else emptySet()

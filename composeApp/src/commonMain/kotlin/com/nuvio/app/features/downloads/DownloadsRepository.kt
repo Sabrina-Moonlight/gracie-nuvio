@@ -542,10 +542,11 @@ object DownloadsRepository {
 
     private fun mutateItem(downloadId: String, transform: (DownloadItem) -> DownloadItem) {
         var changed = false
+        var needsPersist = false
         val updated = _uiState.value.items.map { item ->
             if (item.id == downloadId) {
                 changed = true
-                transform(item)
+                transform(item).also { needsPersist = !it.differsOnlyInProgress(item) }
             } else {
                 item
             }
@@ -553,9 +554,14 @@ object DownloadsRepository {
 
         if (changed) {
             publish(updated)
-            persist()
+            if (needsPersist) persist()
         }
     }
+
+    // Gracie: el avance (bytes) llega cada segundo y ya lo guarda el almacen de transferencias
+    // (se recupera con restoreItem). Aqui no se reescribe toda la lista solo por eso.
+    private fun DownloadItem.differsOnlyInProgress(previous: DownloadItem): Boolean =
+        copy(downloadedBytes = previous.downloadedBytes, updatedAtEpochMs = previous.updatedAtEpochMs) == previous
 
     private fun replaceItem(item: DownloadItem) {
         val updated = _uiState.value.items.map { existing ->

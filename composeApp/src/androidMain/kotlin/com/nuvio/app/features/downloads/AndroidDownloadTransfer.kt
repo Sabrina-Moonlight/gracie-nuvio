@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
-
 package com.nuvio.app.features.downloads
 
 import android.content.Context
@@ -39,6 +37,8 @@ internal val downloadHttpClient = OkHttpClient.Builder()
     .followSslRedirects(true)
     .build()
 
+private val CONTENT_RANGE_REGEX = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)")
+
 internal class DownloadHttpException(val statusCode: Int) : IOException("Download failed: HTTP $statusCode")
 
 internal suspend fun transferAndroidDownload(
@@ -76,12 +76,6 @@ internal suspend fun transferAndroidDownload(
                 ensureActive()
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
-                        // Gracie: si el servidor dice que el archivo mide justo lo ya bajado, está completo.
-                        if (response.header("Content-Range")?.trim() == "bytes */$offset") {
-                            onHeaders(offset, validator)
-                            onProgress(offset, offset)
-                            return@async partial
-                        }
                         offset = 0L
                         restarted = true
                         return@use
@@ -138,7 +132,7 @@ internal suspend fun transferAndroidDownload(
 }
 
 internal fun parseDownloadContentRange(value: String): Pair<Long, Long?>? {
-    val match = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)").matchEntire(value.trim()) ?: return null
+    val match = CONTENT_RANGE_REGEX.matchEntire(value.trim()) ?: return null
     val start = match.groupValues[1].toLongOrNull() ?: return null
     val end = match.groupValues[2].toLongOrNull() ?: return null
     val total = match.groupValues[3].toLongOrNull()
@@ -237,7 +231,7 @@ private suspend fun transferAndroidP2pDownloadOnEngine(
                 .apply { if (offset > 0L) header("Range", "bytes=$offset-") }.build(),
         )
         // Si se pausa o cancela, se corta la lectura bloqueada al momento.
-        val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion(onCancelling = true) { call.cancel() }
+        val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { call.cancel() }
         val lastDataAt = AtomicLong(System.currentTimeMillis())
         val copiedSoFar = AtomicLong(offset)
         val stalled = AtomicBoolean(false)
@@ -263,7 +257,6 @@ private suspend fun transferAndroidP2pDownloadOnEngine(
             while (true) {
                 var retryFromZero = false
                 try {
-                ensureActive()
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
                         retryFromZero = true

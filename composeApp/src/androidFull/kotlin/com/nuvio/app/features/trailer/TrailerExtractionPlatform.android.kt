@@ -16,6 +16,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 internal object TrailerExtractionPlatform {
+    private val YT_HOST_RR_REGEX = Regex("^rr\\d+---")
+    private val YT_HOST_SN_REGEX = Regex("sn-[a-z0-9]+-[a-z0-9]+")
+
     val defaultHeaders: Map<String, String> = mapOf(
         "accept-language" to "en-US,en;q=0.9",
         "user-agent" to
@@ -118,8 +121,8 @@ internal object TrailerExtractionPlatform {
         val candidates = mutableListOf(url)
         servers.forEachIndexed { index, server ->
             val altHost = host
-                .replaceFirst(Regex("^rr\\d+---"), "rr${index + 1}---")
-                .replaceFirst(Regex("sn-[a-z0-9]+-[a-z0-9]+"), server)
+                .replaceFirst(YT_HOST_RR_REGEX, "rr${index + 1}---")
+                .replaceFirst(YT_HOST_SN_REGEX, server)
             if (altHost != host) {
                 candidates += url.replace(host, altHost)
             }

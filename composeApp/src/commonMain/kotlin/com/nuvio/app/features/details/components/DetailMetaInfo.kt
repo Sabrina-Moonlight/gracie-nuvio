@@ -368,7 +368,9 @@ private fun RatingVisuals.logoFor(rating: MetaExternalRating): DrawableResource 
         null -> logo
     }
 
-private val ratingVisuals = listOf(
+// Lazy: evita runBlocking en el arranque del módulo (rating_audience_score).
+private val ratingVisuals by lazy {
+    listOf(
     RatingVisuals(
         source = PROVIDER_IMDB,
         displayName = "IMDb",
@@ -433,7 +435,8 @@ private val ratingVisuals = listOf(
         valueColor = Color(0xFFFFCC33),
         format = ::formatWhole,
     ),
-)
+    )
+}
 
 private val ratingVisualsBySource by lazy {
     ratingVisuals.associateBy { it.source }

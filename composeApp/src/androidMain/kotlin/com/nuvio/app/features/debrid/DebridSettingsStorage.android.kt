@@ -14,6 +14,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 actual object DebridSettingsStorage {
+    private val PROVIDER_ID_SAFE_REGEX = Regex("[^a-z0-9_]+")
+
     private const val preferencesName = "nuvio_debrid_settings"
     private const val enabledKey = "debrid_enabled"
     private const val cloudLibraryEnabledKey = "debrid_cloud_library_enabled"
@@ -267,7 +269,7 @@ actual object DebridSettingsStorage {
 
     private fun providerApiKeyKey(providerId: String): String {
         val normalized = DebridProviders.byId(providerId)?.id
-            ?: providerId.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "_")
+            ?: providerId.trim().lowercase().replace(PROVIDER_ID_SAFE_REGEX, "_")
         return when (normalized) {
             DebridProviders.TORBOX_ID -> torboxApiKeyKey
             DebridProviders.REAL_DEBRID_ID -> realDebridApiKeyKey
@@ -277,7 +279,7 @@ actual object DebridSettingsStorage {
 
     private fun pendingDeviceAuthorizationKey(providerId: String): String {
         val normalized = DebridProviders.byId(providerId)?.id
-            ?: providerId.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "_")
+            ?: providerId.trim().lowercase().replace(PROVIDER_ID_SAFE_REGEX, "_")
         return "$pendingDeviceAuthorizationPrefix$normalized"
     }
 }

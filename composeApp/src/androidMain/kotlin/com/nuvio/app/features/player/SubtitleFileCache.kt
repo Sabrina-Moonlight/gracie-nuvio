@@ -7,13 +7,7 @@ import androidx.core.content.FileProvider
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import com.nuvio.app.features.streams.redactedForLogs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,7 +21,8 @@ import java.net.URI
 object SubtitleFileCache {
     private const val TAG = "SubtitleFileCache"
     private const val SUBTITLE_CACHE_DIR = "subtitles"
-    private const val PARALLEL_DOWNLOADS = 4
+    // Mismo patrón que antes, creado una sola vez (antes se armaba en cada sanitize).
+    private val unsafeFilenameCharsRegex = Regex("[^a-zA-Z0-9._\\-]")
 
     private var appContext: Context? = null
     private val okHttpClient: OkHttpClient by lazy {
@@ -58,29 +53,19 @@ object SubtitleFileCache {
         // Clean old cached subtitles before downloading new ones
         clearCache()
 
-        // Varias a la vez, para no hacer esperar al reproductor externo; se conserva el orden.
-        val permits = Semaphore(PARALLEL_DOWNLOADS)
-        val cached = coroutineScope {
-            subtitles.mapIndexed { index, input ->
-                async {
-                    permits.withPermit {
-                        try {
-                            val localUri = downloadToCache(context, input, index)
-                            if (localUri != null) {
-                                input.copy(url = localUri.toString())
-                            } else {
-                                Log.w(TAG, "Failed to download subtitle: ${input.name}")
-                                null
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Error caching subtitle: ${input.name}", e)
-                            null
-                        }
-                    }
+        val cached = subtitles.mapNotNull { input ->
+            try {
+                val localUri = downloadToCache(context, input)
+                if (localUri != null) {
+                    input.copy(url = localUri.toString())
+                } else {
+                    Log.w(TAG, "Failed to download subtitle: ${input.name}")
+                    null
                 }
-            }.awaitAll().filterNotNull()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error caching subtitle: ${input.name}", e)
+                null
+            }
         }
 
         return cached.ifEmpty { null }
@@ -89,12 +74,11 @@ object SubtitleFileCache {
     /**
      * Downloads a single subtitle file and returns a content:// URI.
      */
-    private suspend fun downloadToCache(context: Context, input: SubtitleInput, index: Int): Uri? =
+    private suspend fun downloadToCache(context: Context, input: SubtitleInput): Uri? =
         withContext(Dispatchers.IO) {
             val dir = cacheDir ?: return@withContext null
             val extension = guessExtension(input.url)
-            // El número evita que dos subtítulos del mismo idioma y add-on se pisen en un solo archivo.
-            val filename = sanitizeFilename("${index}_${input.lang}_${input.name}") + ".$extension"
+            val filename = sanitizeFilename("${input.lang}_${input.name}") + ".$extension"
             val file = File(dir, filename)
 
             try {
@@ -152,7 +136,7 @@ object SubtitleFileCache {
     }
 
     private fun sanitizeFilename(name: String): String {
-        return name.replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
+        return name.replace(unsafeFilenameCharsRegex, "_")
             .take(90) // Limit filename length (the extension is added after, so it is never cut)
     }
 }

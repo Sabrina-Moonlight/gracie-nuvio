@@ -31,6 +31,9 @@ import kotlin.math.roundToInt
 object TmdbCollectionSourceResolver {
     private val log = Logger.withTag("TmdbCollectionSource")
     private val json = Json { ignoreUnknownKeys = true }
+    // Mismos patrones que antes, creados una sola vez (antes se armaban en cada parse).
+    private val tmdbPathIdRegex = Regex("""(?:list|collection|company|network|person)/(\d+)""")
+    private val tmdbQueryIdRegex = Regex("""[?&]id=(\d+)""")
 
     suspend fun resolve(source: CollectionSource, page: Int = 1): CatalogPage = withContext(Dispatchers.Default) {
         val settings = TmdbSettingsRepository.snapshot()
@@ -157,12 +160,12 @@ object TmdbCollectionSourceResolver {
     fun parseTmdbId(input: String): Int? {
         val trimmed = input.trim()
         trimmed.toIntOrNull()?.let { return it }
-        return Regex("""(?:list|collection|company|network|person)/(\d+)""")
+        return tmdbPathIdRegex
             .find(trimmed)
             ?.groupValues
             ?.getOrNull(1)
             ?.toIntOrNull()
-            ?: Regex("""[?&]id=(\d+)""")
+            ?: tmdbQueryIdRegex
                 .find(trimmed)
                 ?.groupValues
                 ?.getOrNull(1)

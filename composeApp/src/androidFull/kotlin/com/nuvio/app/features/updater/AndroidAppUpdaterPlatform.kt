@@ -27,6 +27,7 @@ object AndroidAppUpdaterPlatform {
     private const val preferencesName = "nuvio_updater"
     private const val ignoredTagKey = "ignored_release_tag"
     private const val updateChannelKey = "update_channel"
+    private val safeAssetNameRegex = Regex("[^a-zA-Z0-9._-]")
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
@@ -75,7 +76,7 @@ object AndroidAppUpdaterPlatform {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val context = requireContext()
-            val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val safeName = assetName.replace(safeAssetNameRegex, "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
             destination.parentFile?.mkdirs()
             if (destination.exists()) {

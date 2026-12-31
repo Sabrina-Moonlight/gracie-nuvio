@@ -15,6 +15,31 @@ internal object AutoSyncSubtitleCueParser {
     private val assEventsHeaderRegex =
         Regex("""^[ \t]*\[Events\][ \t]*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
+    // Gracie: se crean una sola vez; varias se usan en cada frase del subtitulo.
+    private val ttmlRootHintRegex =
+        Regex("""<tt[\s>]""", RegexOption.IGNORE_CASE)
+    private val blankLineRegex =
+        Regex("""\n\s*\n""")
+    private val ttmlParagraphRegex =
+        Regex("""(?is)<p\b([^>]*)>(.*?)</p>""")
+    private val ttmlLineBreakRegex =
+        Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+    private val ttmlRootRegex =
+        Regex("""(?is)<tt\b([^>]*)>""")
+    private val whitespaceRegex =
+        Regex("""\s+""")
+    private val ttmlOffsetTimeRegex =
+        Regex("""^([0-9]+(?:\.[0-9]+)?)(ms|h|m|s)$""", RegexOption.IGNORE_CASE)
+    private val inlineTimestampRegex =
+        Regex("""<(?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?>""")
+    private val markupTagRegex =
+        Regex("""</?[a-zA-Z0-9._-]+(?: [^>]*)?>""")
+    private val horizontalSpaceRegex =
+        Regex("""[ \t]+""")
+    // Atributos de tiempo de TTML: se leen en cada frase.
+    private val cueAttributeRegexes: Map<String, Regex> =
+        listOf("begin", "start", "end").associateWith { attributeRegex(it) }
+
     fun parse(text: String, sourceUrl: String? = null): List<SubtitleSyncCue> =
         parse(
             text = text,
@@ -65,7 +90,7 @@ internal object AutoSyncSubtitleCueParser {
                 assEventsHeaderRegex.containsMatchIn(text) ->
                 SubtitleFormatHint.Ass
             sourcePath.endsWith(".ttml") || sourcePath.endsWith(".dfxp") || sourcePath.endsWith(".xml") ||
-                Regex("""<tt[\s>]""", RegexOption.IGNORE_CASE).containsMatchIn(text.take(512)) ->
+                ttmlRootHintRegex.containsMatchIn(text.take(512)) ->
                 SubtitleFormatHint.Ttml
             else -> SubtitleFormatHint.Srt
         }
@@ -75,7 +100,7 @@ internal object AutoSyncSubtitleCueParser {
         text: String,
         cancellationCheck: (() -> Unit)? = null,
     ): List<SubtitleSyncCue> {
-        val blocks = text.split(Regex("""\n\s*\n"""))
+        val blocks = text.split(blankLineRegex)
         val cues = mutableListOf<SubtitleSyncCue>()
         var cancellationCounter = 0
         for (block in blocks) {
@@ -290,7 +315,7 @@ internal object AutoSyncSubtitleCueParser {
     ): List<SubtitleSyncCue> {
         val frameRate = parseTtmlFrameRate(text)
         var cancellationCounter = 0
-        val cues = Regex("""(?is)<p\b([^>]*)>(.*?)</p>""")
+        val cues = ttmlParagraphRegex
             .findAll(text)
             .mapNotNull { match ->
                 checkCancellation(cancellationCounter++, cancellationCheck)
@@ -304,7 +329,7 @@ internal object AutoSyncSubtitleCueParser {
                 if (end - start <= 0) return@mapNotNull null
                 val body = normalizeCueText(
                     match.groupValues[2]
-                        .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+                        .replace(ttmlLineBreakRegex, "\n")
                 )
                 if (body.isBlank()) null else SubtitleSyncCue(startTimeMs = start, endTimeMs = end, text = body)
             }
@@ -314,7 +339,7 @@ internal object AutoSyncSubtitleCueParser {
     }
 
     private fun parseTtmlFrameRate(text: String): Double {
-        val rootAttributes = Regex("""(?is)<tt\b([^>]*)>""")
+        val rootAttributes = ttmlRootRegex
             .find(text)
             ?.groupValues
             ?.getOrNull(1)
@@ -328,7 +353,7 @@ internal object AutoSyncSubtitleCueParser {
                 ?: rootAttributes.attributeValue("frameRateMultiplier")
         val multiplier = multiplierRaw
             ?.trim()
-            ?.split(Regex("""\s+"""))
+            ?.split(whitespaceRegex)
             ?.takeIf { it.size == 2 }
             ?.let { parts ->
                 val numerator = parts[0].toDoubleOrNull()
@@ -351,7 +376,7 @@ internal object AutoSyncSubtitleCueParser {
         parseClockTimeWithFrames(cleaned, frameRate)?.let { return it }
         parseTimestampMs(cleaned)?.let { return it }
 
-        val match = Regex("""^([0-9]+(?:\.[0-9]+)?)(ms|h|m|s)$""", RegexOption.IGNORE_CASE)
+        val match = ttmlOffsetTimeRegex
             .matchEntire(cleaned)
             ?: return null
         val value = match.groupValues[1].toDoubleOrNull() ?: return null
@@ -435,8 +460,11 @@ internal object AutoSyncSubtitleCueParser {
     private fun List<String>.indexOfField(name: String): Int =
         indexOfFirst { it.equals(name, ignoreCase = true) }
 
-    private fun String.attributeValue(name: String): String? =
+    private fun attributeRegex(name: String): Regex =
         Regex("""\b${Regex.escape(name)}\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
+    private fun String.attributeValue(name: String): String? =
+        (cueAttributeRegexes[name] ?: attributeRegex(name))
             .find(this)
             ?.groupValues
             ?.getOrNull(1)
@@ -444,15 +472,15 @@ internal object AutoSyncSubtitleCueParser {
 
     private fun normalizeCueText(text: String): String {
         return text
-            .replace(Regex("""<(?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?>"""), "")
-            .replace(Regex("""</?[a-zA-Z0-9._-]+(?: [^>]*)?>"""), "")
+            .replace(inlineTimestampRegex, "")
+            .replace(markupTagRegex, "")
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .lines()
-            .map { it.replace(Regex("""[ \t]+"""), " ").trim() }
+            .map { it.replace(horizontalSpaceRegex, " ").trim() }
             .filter { it.isNotBlank() }
             .joinToString("\n")
     }

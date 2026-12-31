@@ -26,6 +26,10 @@ private const val AUDIO_OUTPUT_CHANGE_DEBOUNCE_MS = 700L
 
 private const val OUTPUT_RANK_UNSUPPORTED = 100
 
+// Mismos patrones que antes, creados una sola vez (antes se armaban en cada clave de salida).
+private val whitespaceToUnderscoreRegex = Regex("\\s+")
+private val unsafeOutputNameCharsRegex = Regex("[^a-z0-9._:-]")
+
 @Composable
 internal actual fun rememberAudioOutputKey(enabled: Boolean): String? {
     val context = LocalContext.current
@@ -108,8 +112,8 @@ private fun AudioDeviceInfo.outputKey(): String {
     val name = productName?.toString()
         ?.trim()
         ?.lowercase(Locale.US)
-        ?.replace(Regex("\\s+"), "_")
-        ?.replace(Regex("[^a-z0-9._:-]"), "")
+        ?.replace(whitespaceToUnderscoreRegex, "_")
+        ?.replace(unsafeOutputNameCharsRegex, "")
         ?.ifBlank { null }
         ?: typeName
     return "type:$typeName|name:$name"

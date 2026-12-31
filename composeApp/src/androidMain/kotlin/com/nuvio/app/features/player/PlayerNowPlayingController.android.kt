@@ -96,6 +96,7 @@ internal class AndroidPlayerNowPlayingController(
     private var lastPublishedLoading: Boolean? = null
     private var lastPublishedEnded: Boolean? = null
     private var lastPublishedSpeed = Float.NaN
+    private var lastPublishedAtMs = 0L
 
     val isActive: Boolean
         get() = !released && metadata != null
@@ -236,8 +237,19 @@ internal class AndroidPlayerNowPlayingController(
 
     private fun publishPlaybackState(force: Boolean) {
         val current = snapshot
+        // Gracie: Android ya avanza solo la barra mientras se reproduce. Solo se vuelve a avisar
+        // si la posicion real se aparta de la esperada (salto, atasco), no cada segundo.
+        val nowMs = SystemClock.elapsedRealtime()
+        val advancing = lastPublishedPlaying == true && lastPublishedLoading == false &&
+            lastPublishedEnded == false
+        val expectedPositionMs = if (advancing) {
+            lastPublishedPositionMs +
+                ((nowMs - lastPublishedAtMs) * lastPublishedSpeed.coerceAtLeast(0.1f)).toLong()
+        } else {
+            lastPublishedPositionMs
+        }
         val positionChanged = lastPublishedPositionMs == Long.MIN_VALUE ||
-            abs(current.positionMs - lastPublishedPositionMs) >= 1_000L
+            abs(current.positionMs - expectedPositionMs) >= 1_000L
         val durationChanged = lastPublishedDurationMs != current.durationMs
         val playingChanged = lastPublishedPlaying != current.isPlaying
         val loadingChanged = lastPublishedLoading != current.isLoading
@@ -270,7 +282,7 @@ internal class AndroidPlayerNowPlayingController(
                     state,
                     current.positionMs.coerceAtLeast(0L),
                     playbackSpeed,
-                    SystemClock.elapsedRealtime(),
+                    nowMs,
                 )
                 .setBufferedPosition(current.bufferedPositionMs.coerceAtLeast(0L))
                 .build(),
@@ -282,6 +294,7 @@ internal class AndroidPlayerNowPlayingController(
         lastPublishedLoading = current.isLoading
         lastPublishedEnded = current.isEnded
         lastPublishedSpeed = current.playbackSpeed
+        lastPublishedAtMs = nowMs
     }
 
     private fun publishNotification() {

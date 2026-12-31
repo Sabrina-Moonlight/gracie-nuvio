@@ -3,6 +3,13 @@ package com.nuvio.app.features.player
 import androidx.media3.common.MimeTypes
 
 internal object PlayerSubtitleUtils {
+    // Mismos patrones que antes, creados una sola vez (antes se armaban en cada sniff).
+    private val assDialogueRegex = Regex("""(?im)^\s*Dialogue:""")
+    private val srtNumberedBlockRegex =
+        Regex("""(?m)^\d+\s*\r?\n\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}""")
+    private val srtTimingOnlyRegex =
+        Regex("""(?m)^\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}""")
+
     fun normalizeLanguageCode(lang: String): String =
         SubtitleLanguageMatching.normalizeLanguageCode(lang)
 
@@ -46,7 +53,7 @@ internal object PlayerSubtitleUtils {
             head.startsWith("[Script Info]", ignoreCase = true) ||
             head.contains("[V4+ Styles]", ignoreCase = true) ||
             head.contains("[V4 Styles]", ignoreCase = true) ||
-            Regex("""(?im)^\s*Dialogue:""").containsMatchIn(head)
+            assDialogueRegex.containsMatchIn(head)
         ) {
             return MimeTypes.TEXT_SSA
         }
@@ -60,12 +67,8 @@ internal object PlayerSubtitleUtils {
         }
 
         if (
-            Regex(
-                """(?m)^\d+\s*\r?\n\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}"""
-            ).containsMatchIn(text.take(800)) ||
-            Regex(
-                """(?m)^\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}"""
-            ).containsMatchIn(text.take(400))
+            srtNumberedBlockRegex.containsMatchIn(text.take(800)) ||
+            srtTimingOnlyRegex.containsMatchIn(text.take(400))
         ) {
             return MimeTypes.APPLICATION_SUBRIP
         }

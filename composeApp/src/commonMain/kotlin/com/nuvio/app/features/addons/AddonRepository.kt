@@ -259,22 +259,6 @@ object AddonRepository {
         if (enabled && existing.manifest == null && !existing.isRefreshing) refreshAddon(manifestUrl)
     }
 
-    /** Gracie: applies a backup's add-ons as the user's own edits, so they also reach the account. */
-    internal fun restoreFromBackup(urls: List<String>, enabled: Map<String, Boolean>) {
-        initialize()
-        synchronized(stateLock) {
-            if (!canEdit()) return
-            val rows = _uiState.value.addons.map { AddonRow(it.manifestUrl, it.userSetName, it.enabled) }
-            val edits = rows.editsToRestore(urls, enabled)
-            if (edits.isEmpty()) return
-            applyRows(rows.applyEdits(edits))
-            persist()
-            if (sync.account == null) return
-            edits.forEach { sync.enqueue(it) }
-            schedulePush(sync)
-        }
-    }
-
     private fun canEdit(): Boolean = isCurrent(sync) && !isUsingPrimaryAddonsFromSecondaryProfile()
 
     fun refreshAll() {
