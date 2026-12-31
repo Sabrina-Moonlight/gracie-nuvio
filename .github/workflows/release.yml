@@ -97,10 +97,10 @@ jobs:
           fi
           echo "Using persistent signing key from secret."
 
-      # Muestra de dónde sale la versión del APK (iosApp/Configuration/Version.xcconfig de la rama que se compila).
+      # Muestra de dónde sale la versión del APK (VERSION.properties de la rama que se compila).
       - name: Mostrar version que se va a compilar
         run: |
-          X=iosApp/Configuration/Version.xcconfig
+          X=VERSION.properties
           V=$(grep '^MARKETING_VERSION=' "$X" | cut -d= -f2 | tr -d '[:space:]')
           C=$(grep '^CURRENT_PROJECT_VERSION=' "$X" | cut -d= -f2 | tr -d '[:space:]')
           echo "VERSION=$V" >> "$GITHUB_ENV"
