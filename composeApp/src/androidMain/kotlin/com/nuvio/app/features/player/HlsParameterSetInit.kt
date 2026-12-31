@@ -104,9 +104,11 @@ internal object HlsParameterSetInit {
         return uris.takeIf { ended && it.size >= 2 }
     }
 
+    private val HLS_EXTINF_LINE_REGEX = Regex("(?m)^#EXTINF")
+
     /** Puts an EXT-X-MAP for [initUri] in front of the first segment. */
     fun insertInitSegment(playlist: String, initUri: String): String? {
-        val firstSegment = Regex("(?m)^#EXTINF").find(playlist)?.range?.first ?: return null
+        val firstSegment = HLS_EXTINF_LINE_REGEX.find(playlist)?.range?.first ?: return null
         return playlist.substring(0, firstSegment) +
             "#EXT-X-MAP:URI=\"$initUri\"\n" +
             playlist.substring(firstSegment)

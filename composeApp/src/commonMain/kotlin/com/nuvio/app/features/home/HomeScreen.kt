@@ -543,7 +543,9 @@ fun HomeScreen(
 
     val libraryPremiereSeries by CalendarRepository.premieres.collectAsStateWithLifecycle(initialValue = emptyList())
     var libraryPremiereClockMs by remember { mutableLongStateOf(WatchProgressClock.nowEpochMs()) }
-    LaunchedEffect(libraryPremiereSeries) {
+    // Solo con Home visible: con pestaña en CREATED el LaunchedEffect seguía vivo y despertaba el hilo.
+    ScreenActivityEffect(libraryPremiereSeries) { active ->
+        if (!active) return@ScreenActivityEffect
         while (true) {
             val nowMs = WatchProgressClock.nowEpochMs()
             libraryPremiereClockMs = nowMs

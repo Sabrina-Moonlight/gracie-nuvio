@@ -1,4 +1,4 @@
-# ELIMINADO-GRACIE.md — Lo que Gracie quitó en la limpieza (v01-v22)
+# ELIMINADO-GRACIE.md — Lo que Gracie quitó en la limpieza (v01-v27)
 
 ## Regla
 Si algo de esta lista reaparece después de usar Update Nuvio, **NO es una novedad de Nuvio**: es viejo, el workflow lo trajo de vuelta. **Quítalo otra vez.**
@@ -27,6 +27,11 @@ Cómo comprobar: `grep -w NOMBRE` en toda la rama nueva por cada nombre de la li
 | `strings_pip.xml` (values, es, iw, zh-Hant) | v19 | solo tenía `player_picture_in_picture` |
 | 13 `.svg` de `composeResources/drawable`: `ic_player_aspect_ratio/audio_filled/episodes/pause/play/source/subtitles`, `library_add_plus`, `mdblist_logo`, `simkl_logo_glyph/wordmark`, `trakt_logo_wordmark`, `trakt_tv_favicon` | v20 | copias; la app usa los `.xml` de androidMain |
 | `androidMain/res/values/nuvio_rs_strings.xml` | v21 | aviso "Nuvio RS" sin uso |
+| carpeta `composeResources/values-iw/` (8 xml) | v25 | idioma no usado; solo values + values-es |
+| carpeta `composeResources/values-b+zh+Hant/` (10 xml) | v25 | idioma no usado; solo values + values-es |
+| `iosApp/Configuration/Version.xcconfig` | v26 | versión movida a `VERSION.properties` en la raíz |
+| `composeApp/src/iosTest/resources/keychain-test.entitlements` | v26 | residuo iOS; sin target iOS |
+| módulo `baselineprofile/` (generator + build.gradle) | v27 | solo sirve para regenerar perfiles en dispositivo; el APK sigue usando los `.txt` ya generados en androidApp |
 
 ## Funciones, clases y propiedades quitadas (nombre · archivo · versión)
 - `navigationIdentity` · navigation/Routes.kt · v01

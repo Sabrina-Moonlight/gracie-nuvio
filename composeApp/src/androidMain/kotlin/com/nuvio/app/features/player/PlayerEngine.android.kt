@@ -886,11 +886,12 @@ private fun ExoPlayerSurface(
                         val probedMime = withContext(Dispatchers.IO) {
                             probeMimeType(sourceUrl, sanitizedSourceHeaders)
                         }
-                        if (probedMime != null) {
+                        // Gracie: con el mismo tipo el elemento no cambia y nada vuelve a preparar el
+                        // video: se quedaba colgado sin error. En ese caso se muestra el error.
+                        val retryItem = probedMime?.let { resolvedMediaItem.buildUpon().setMimeType(it).build() }
+                        if (retryItem != null && retryItem != resolvedMediaItem) {
                             Log.d(TAG, "Playback failed with source error. Probed MIME type: $probedMime. Retrying...")
-                            resolvedMediaItem = resolvedMediaItem.buildUpon()
-                                .setMimeType(probedMime)
-                                .build()
+                            resolvedMediaItem = retryItem
                             latestOnError.value(null)
                             return@launch
                         }

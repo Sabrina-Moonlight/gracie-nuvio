@@ -305,10 +305,12 @@ internal object NuvioExoPlayerPerformanceHelper {
         return ramFromMemInfo()
     }
 
+    private val MEMINFO_DIGITS_REGEX = Regex("\\d+")
+
     private fun ramFromMemInfo(): Long {
         return try {
             val firstLine = java.io.File("/proc/meminfo").useLines { it.firstOrNull().orEmpty() }
-            val match = Regex("\\d+").find(firstLine) ?: return 0L
+            val match = MEMINFO_DIGITS_REGEX.find(firstLine) ?: return 0L
             match.value.toLong() * 1024L
         } catch (_: Exception) {
             0L

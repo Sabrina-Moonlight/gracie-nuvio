@@ -11,7 +11,7 @@ Léelo junto con `claude.md`. Aquí está lo aprendido en la actualización 0.6.
 ## Qué es de Gracie (el workflow lo respeta)
 - Archivos solo suyos (burbuja AutoSync, ajuste de audio, barra pill, caché, volumen, iconos…): no se tocan.
 - Archivos de Nuvio que ella modificó y Nuvio no: se quedan.
-- Lo que ella **quitó a propósito** y no debe volver: iPhone (`iosApp/`, `composeApp/src/ios*`), `desktopMain`, `nativeInterop`, `scripts/`, `Docs/`, `assets/`, y los idiomas `values-xx` que no tiene (conserva `values` y `values-es`).
+- Lo que ella **quitó a propósito** y no debe volver: iPhone (`iosApp/`, `composeApp/src/ios*`), módulo `baselineprofile/` (solo generador; se quedan los baseline-prof.txt del androidApp), `desktopMain`, `nativeInterop`, `scripts/`, `Docs/`, `assets/`, y los idiomas `values-xx` que no tiene (conserva `values` y `values-es`).
 
 ## Cambios de comportamiento de Gracie que NO deben perderse
 Después de cada actualización comprueba que siguen y que Nuvio no los devolvió:
@@ -33,7 +33,7 @@ Después de cada actualización comprueba que siguen y que Nuvio no los devolvi�
 - Resumen del workflow: 16 choques de texto, resueltos en 4 entregas (idiomas/versión/biblioteca, debrid/streams, reproductor, PlayerEngine). Casi todos eran el mismo cambio que Nuvio y Gracie hicieron por separado (`forceRefresh`, `sourceFromLinkCache`): se queda la versión de Nuvio, que ya incluye lo de Gracie.
 - **Fallo del workflow:** trajo `values-uk` y `values-zh` como «nuevos» aunque Gracie solo tiene `values` y `values-es`. Hay que borrarlos (DELETE.txt) y no dejar `uk`/`zh` en `locale_config.xml` ni en `AppLanguage.kt`.
 - Textos nuevos de Nuvio: hay que traducirlos a `values-es` (si no, salen en inglés).
-- `Version.xcconfig` (iosApp/Configuration) es de donde Android lee la versión: choca siempre; poner la de Nuvio nueva.
+- `VERSION.properties` (raíz) es de donde Android lee la versión de Gracie. Update Nuvio no lo pisa. Si Nuvio trae otra vez `iosApp/Configuration/Version.xcconfig`, bórralo; la app ya no lo usa.
 - Gracie quitó a propósito `settings_playback_threshold_minutes` y `player_engine_unavailable_rebuild`; no se usan, no devolverlos.
 - Revisión sin compilar hecha: sin marcas de choque, imports y `Res.string`/`Res.drawable` definidos, `expect` con `actual`, miembros llamados en los objetos que cambió Nuvio, Seek Preview sigue quitado, progreso 100 %.
 

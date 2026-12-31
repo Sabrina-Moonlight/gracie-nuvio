@@ -450,8 +450,10 @@ private fun normalizeManifestUrl(rawUrl: String): String {
     require(trimmed.isNotEmpty()) { runBlocking { getString(Res.string.addons_error_enter_url) } }
 
     val normalizedScheme = when {
-        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-        trimmed.startsWith("stremio://") -> "https://${trimmed.removePrefix("stremio://")}"
+        // Gracie: el teclado puede poner mayuscula ("Https://"); sin esto se duplicaba el https://.
+        trimmed.startsWith("https://", ignoreCase = true) -> "https://" + trimmed.substring("https://".length)
+        trimmed.startsWith("http://", ignoreCase = true) -> "http://" + trimmed.substring("http://".length)
+        trimmed.startsWith("stremio://", ignoreCase = true) -> "https://" + trimmed.substring("stremio://".length)
         else -> "https://$trimmed"
     }
 

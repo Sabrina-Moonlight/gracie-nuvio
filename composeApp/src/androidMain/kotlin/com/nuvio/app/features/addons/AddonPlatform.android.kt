@@ -224,15 +224,32 @@ private suspend fun executeTextRequest(
         builder.method(normalizedMethod, null)
     }.build()
 
-    AddonHttpClientProvider.get().newCall(request).execute().use { response ->
-        val payload = readResponseBody(response.body)
-        if (!response.isSuccessful) {
-            error(runBlocking { getString(Res.string.network_request_failed_http, response.code) })
+    val call = AddonHttpClientProvider.get().newCall(request)
+    // Gracie: execute() bloquea y no ve la cancelacion; sin esto un timeout o una busqueda nueva
+    // esperan hasta que el add-on conteste. Solo GET: un envio (POST) en curso se deja terminar.
+    val cancelHandle = if (normalizedMethod == "GET") {
+        coroutineContext[Job]?.invokeOnCompletion(onCancelling = true) { cause ->
+            if (cause is CancellationException) call.cancel()
         }
-        if (payload.isBlank()) {
-            throw IllegalStateException(runBlocking { getString(Res.string.network_empty_response_body) })
+    } else {
+        null
+    }
+    try {
+        call.execute().use { response ->
+            val payload = readResponseBody(response.body)
+            if (!response.isSuccessful) {
+                error(runBlocking { getString(Res.string.network_request_failed_http, response.code) })
+            }
+            if (payload.isBlank()) {
+                throw IllegalStateException(runBlocking { getString(Res.string.network_empty_response_body) })
+            }
+            payload
         }
-        payload
+    } catch (error: IOException) {
+        if (call.isCanceled()) throw CancellationException("Cancelled HTTP request", error)
+        throw error
+    } finally {
+        cancelHandle?.dispose()
     }
 }
 

@@ -22,6 +22,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.youtube_resolution_failed
@@ -35,12 +36,13 @@ internal fun PlayerScreenRuntime.resolveDebridForPlayer(
     onStale: () -> Unit,
 ): Boolean {
     if (!DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) return false
-    scope.launch {
+    pickedSourceJob = scope.launch {
         val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
             stream = stream,
             season = season,
             episode = episode,
         )
+        ensureActive()
         when (resolved) {
             is DirectDebridPlayableResult.Success -> onResolved(resolved.stream)
             else -> {
@@ -59,10 +61,13 @@ internal fun PlayerScreenRuntime.prepareServerForPlayer(
     onPrepared: suspend (StreamItem) -> Unit,
 ): Boolean {
     if (!stream.needsServerPreparation) return false
-    scope.launch {
+    pickedSourceJob = scope.launch {
         runCatching { ServerPlayback.prepare(stream) }
             .onFailure { if (it is CancellationException) throw it }
-            .onSuccess { onPrepared(it) }
+            .onSuccess {
+                ensureActive()
+                onPrepared(it)
+            }
             .onFailure { NuvioToastController.show(it.serverPlaybackMessage()) }
     }
     return true
@@ -80,7 +85,7 @@ internal fun PlayerScreenRuntime.prepareUsenetForPlayer(
     onPrepared: suspend (StreamItem) -> Unit,
 ): Boolean {
     if (!stream.needsUsenetPreparation) return false
-    scope.launch {
+    pickedSourceJob = scope.launch {
         val prepared = try {
             val session = UsenetPlayback.fallbackSession(stream, shown)
             UsenetPlayback.prepareWithFallback(session, stream, season, episode) { message ->
@@ -92,6 +97,7 @@ internal fun PlayerScreenRuntime.prepareUsenetForPlayer(
             NuvioToastController.show(UsenetPlayback.failureMessage(error))
             return@launch
         }
+        ensureActive()
         onPrepared(prepared)
     }
     return true
@@ -102,8 +108,9 @@ internal fun PlayerScreenRuntime.resolveYouTubeForPlayer(
     onResolved: (StreamItem) -> Unit,
 ): Boolean {
     if (stream.youTubeIdToResolve == null) return false
-    scope.launch {
+    pickedSourceJob = scope.launch {
         val resolved = YouTubeStreamResolver.Default.resolve(stream)
+        ensureActive()
         if (resolved == null) {
             NuvioToastController.show(getString(Res.string.youtube_resolution_failed))
             return@launch
@@ -254,6 +261,8 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
         pendingP2pSwitch = PendingPlayerP2pSwitch(stream = stream, episode = null, isAutoPlay = false)
         return
     }
+    pickedSourceJob?.cancel()
+    cancelSourceFallbacks()
     val reachedPositionMs = reachedPositionMs()
     flushWatchProgress()
     stopActiveP2pStream()
@@ -303,6 +312,7 @@ internal fun PlayerScreenRuntime.switchToP2pEpisodeStream(
         pendingP2pSwitch = PendingPlayerP2pSwitch(stream = stream, episode = episode, isAutoPlay = isAutoPlay)
         return
     }
+    pickedSourceJob?.cancel()
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
     flushBeforeEpisodeSwitch(episode.id)
@@ -337,6 +347,8 @@ internal fun PlayerScreenRuntime.switchToSource(
     stream: StreamItem,
     saveForReuse: Boolean = true,
 ) {
+    // Gracie: gana lo último elegido; un enlace anterior que aún se abría ya no lo pisa.
+    pickedSourceJob?.cancel()
     // An engine link ends with its session, so it is never kept for reuse.
     val shownSources = PlayerStreamsRepository.sourceState.value.allStreams
     if (prepareUsenetForPlayer(stream, activeSeasonNumber, activeEpisodeNumber, shownSources) { switchToSource(it, saveForReuse = false) }) return
@@ -375,6 +387,7 @@ internal fun PlayerScreenRuntime.switchToSource(
         activeSourceIdentityKey = sourceIdentityKey ?: activeSourceIdentityKey
         return
     }
+    cancelSourceFallbacks()
     val reachedPositionMs = reachedPositionMs()
     flushWatchProgress()
     stopActiveP2pStream()
@@ -420,6 +433,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
     isAutoPlay: Boolean = false,
     autoSelection: PlayerSourceFallbackTried? = null,
 ) {
+    pickedSourceJob?.cancel()
     if (
         prepareUsenetForPlayer(stream, episode.season, episode.episode, PlayerStreamsRepository.episodeStreamsState.value.allStreams) { prepared ->
             switchToEpisodeStream(prepared, episode, saveForReuse = false, isAutoPlay = isAutoPlay, autoSelection = autoSelection)
@@ -501,6 +515,7 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(
     isAutoPlay: Boolean = false,
 ) {
     val localFileUri = DownloadsRepository.playableLocalFileUri(downloadItem) ?: return
+    pickedSourceJob?.cancel()
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
     flushBeforeEpisodeSwitch(episode.id)
@@ -561,6 +576,9 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(
 
 internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
     if (nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null) return
+    // Gracie: mientras un enlace se abre o se espera la respuesta sobre P2P, el automático no vuelve a
+    // empezar: cancelaba esa apertura una y otra vez y no se llegaba a pasar de episodio.
+    if (automatic && (pickedSourceJob?.isActive == true || pendingP2pSwitch != null)) return
     nextEpisodePreloadTriggered = false
     val playbackKey = activePlaybackKey
     val nextVideoId = nextEpisodeInfo?.takeIf { it.hasAired }?.videoId ?: return

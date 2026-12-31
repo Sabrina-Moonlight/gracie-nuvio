@@ -101,7 +101,7 @@ internal class AudioSubtitleSyncController(
     @Volatile
     private var candidates: List<ReferenceCandidate> = emptyList()
 
-    /** Parsed dialogue of reference subtitles by url; empty list = failed. */
+    /** Parsed dialogue of reference subtitles by url; empty list = downloaded but no dialogue. */
     private val parsedReferences = ConcurrentHashMap<String, List<Triple<Long, Long, String>>>()
     private val pendingReferenceFetches = ConcurrentHashMap.newKeySet<String>()
 
@@ -831,8 +831,7 @@ internal class AudioSubtitleSyncController(
                 fallbackCandidates = found
                 fallbackState = FallbackState.Done
                 found.take(PREFETCH_REFERENCES).forEach { fetchReference(it, onReady = null) }
-                fallbackListeners.forEach { runCatching(it) }
-                fallbackListeners.clear()
+                fallbackListeners.forEach { if (fallbackListeners.remove(it)) runCatching(it) }
             }
         } catch (_: Exception) {
             fallbackState = FallbackState.Done
@@ -853,24 +852,31 @@ internal class AudioSubtitleSyncController(
         }
     }
 
-    private fun fetchReference(candidate: ReferenceCandidate, onReady: ((List<Triple<Long, Long, String>>) -> Unit)?) {
+    /** Gracie: [onFailed] avisa cuando la descarga no dio texto, para no quedarse esperandola. */
+    private fun fetchReference(
+        candidate: ReferenceCandidate,
+        onFailed: (() -> Unit)? = null,
+        onReady: ((List<Triple<Long, Long, String>>) -> Unit)?,
+    ) {
         parsedReferences[candidate.url]?.let { cached ->
-            if (cached.isNotEmpty()) onReady?.invoke(cached)
+            if (cached.isNotEmpty()) onReady?.invoke(cached) else onFailed?.invoke()
             return
         }
         if (!pendingReferenceFetches.add(candidate.url) && onReady == null) return
         try {
             fetchPool.execute {
+                // Gracie: un fallo de descarga no se guarda, para poder intentarlo otra vez despues.
                 val dialogue = parsedReferences[candidate.url] ?: runCatching {
                     val raw = downloadWithRetry(candidate)
                     dialogueOf(parseSidecarTimedCuesRobust(raw, candidate.url).cues)
+                }.onSuccess {
+                    parsedReferences[candidate.url] = it
                 }.getOrElse {
                     SyncLog.w("reference download failed for ${candidate.url}: ${it.message}")
                     emptyList()
                 }
-                parsedReferences[candidate.url] = dialogue
                 pendingReferenceFetches.remove(candidate.url)
-                if (dialogue.isNotEmpty()) onReady?.invoke(dialogue)
+                if (dialogue.isNotEmpty()) onReady?.invoke(dialogue) else onFailed?.invoke()
             }
         } catch (_: Exception) {
             // Released.
@@ -901,7 +907,10 @@ internal class AudioSubtitleSyncController(
         if (references.isEmpty()) {
             if (fallbackState == FallbackState.Loading) {
                 referenceStatus = "looking up English subtitles…"
-                fallbackListeners += { if (session === current) bridgeReferences(current, engine) }
+                val listener: () -> Unit = { if (session === current) bridgeReferences(current, engine) }
+                fallbackListeners += listener
+                // La busqueda pudo terminar justo ahora, antes de anotar el aviso.
+                if (fallbackState == FallbackState.Done && fallbackListeners.remove(listener)) listener()
                 return
             }
             SyncLog.i("no English reference subtitle available; recognition idle")
@@ -927,8 +936,35 @@ internal class AudioSubtitleSyncController(
         referenceStatus = "downloading ${references.size}…"
         val matched = java.util.concurrent.atomic.AtomicInteger(0)
         val finished = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        // Cuenta cada referencia, tambien las que no se pudieron descargar.
+        fun referenceChecked() {
+            val done = finished.incrementAndGet()
+            val allFailed = failed.get() == references.size
+            referenceStatus = when {
+                matched.get() > 0 -> "${matched.get()} of $done matched your subtitle's timing"
+                done < references.size -> "checking ($done of ${references.size})…"
+                allFailed -> "download failed"
+                else -> "none matched your subtitle's timing"
+            }
+            if (done == references.size && matched.get() == 0) {
+                problem = if (allFailed) {
+                    "English subtitles could not be downloaded, using speech detection"
+                } else {
+                    "English subtitles don't line up with yours (different release?), using speech detection"
+                }
+                noUsableReference = true
+                updateListening()
+            }
+        }
         for (candidate in references) {
-            fetchReference(candidate) { dialogue ->
+            val onFailed: () -> Unit = {
+                if (session === current) {
+                    failed.incrementAndGet()
+                    referenceChecked()
+                }
+            }
+            fetchReference(candidate, onFailed = onFailed) { dialogue ->
                 if (session !== current) return@fetchReference
                 val referenceTrack = SubtitleSpeechTrack.fromCues(dialogue)
                 val bridge = SubtitleBridge.align(current.track, referenceTrack)
@@ -942,17 +978,7 @@ internal class AudioSubtitleSyncController(
                         updateListening()
                     }
                 }
-                val done = finished.incrementAndGet()
-                referenceStatus = when {
-                    matched.get() > 0 -> "${matched.get()} of $done matched your subtitle's timing"
-                    done < references.size -> "checking ($done of ${references.size})…"
-                    else -> "none matched your subtitle's timing"
-                }
-                if (done == references.size && matched.get() == 0) {
-                    problem = "English subtitles don't line up with yours (different release?), using speech detection"
-                    noUsableReference = true
-                    updateListening()
-                }
+                referenceChecked()
             }
         }
     }

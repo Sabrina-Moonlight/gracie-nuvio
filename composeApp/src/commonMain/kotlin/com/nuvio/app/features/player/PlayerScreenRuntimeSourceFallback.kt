@@ -13,6 +13,7 @@ import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
@@ -65,6 +66,15 @@ internal fun PlayerScreenRuntime.showErrorUnlessSourceFallback(message: String?)
     if (tryNextAddonLinkAfterError(message)) return
     errorMessage = message
     controlsVisible = !playerControlsLocked
+}
+
+/**
+ * Gracie: al cambiar de fuente o episodio se detiene la búsqueda automática del video anterior.
+ * Si siguiera viva, pisaría la elección o se tragaría el error de la fuente nueva.
+ */
+internal fun PlayerScreenRuntime.cancelSourceFallbacks() {
+    sourceFallbackJob?.cancel()
+    usenetFallbackJob?.cancel()
 }
 
 /**
@@ -177,6 +187,9 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                         else -> null
                     }
                 }
+                // Gracie: si mientras tanto se eligió otra fuente, gana esa elección.
+                ensureActive()
+                if (activeSourceUrl != failedUrl) return@launch
                 val url = playable?.playableDirectUrl
                 if (playable == null || url.isNullOrBlank() || url == failedUrl) {
                     log.d { "Fallback source from ${next.addonName} has no playable link, trying the next one" }
@@ -189,6 +202,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
         } finally {
             PlayerStreamsRepository.stopSourcesLoading()
         }
+        if (activeSourceUrl != failedUrl) return@launch
         // The last source that failed may have been saved for reuse.
         removeFailedStreamFromCache()
         errorMessage = message

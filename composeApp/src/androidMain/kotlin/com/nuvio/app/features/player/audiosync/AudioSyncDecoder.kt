@@ -172,6 +172,9 @@ internal class AudioSyncDecoder(
         } catch (error: Throwable) {
             SyncLog.w("decoder loop stopped: ${error.message}")
         } finally {
+            // Gracie: si este hilo termina, ya nadie vacía la cola. Se marca como cerrado para que
+            // el muestreo deje de reintentar sin fin (gastaba batería y dejaba conexiones abiertas).
+            release()
             releaseCodec()
         }
     }

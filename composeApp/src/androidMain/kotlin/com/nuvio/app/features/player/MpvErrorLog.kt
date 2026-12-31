@@ -10,6 +10,7 @@ private const val MPV_ERROR_LOG_LINES = 6
 private val MPV_HTTP_ERROR_REGEX = Regex("HTTP error (\\d{3})(?:\\s+(.+))?", RegexOption.IGNORE_CASE)
 private val MPV_URL_REGEX = Regex("https?://\\S+")
 private val MPV_FFMPEG_ADDR_REGEX = Regex("\\s*@\\s*0x[0-9a-fA-F]+")
+private val MPV_BRACKET_PREFIX_REGEX = Regex("^\\[[^\\]]+]\\s*")
 private val MPV_DIAGNOSTIC_LOG_REGEX = Regex(
     "codec|decoder|hwdec|mediacodec|hwaccel|profile|pix_fmt|pixel format|unsupported|not supported",
     RegexOption.IGNORE_CASE
@@ -224,7 +225,7 @@ private fun mpvDisplayDetail(line: String): String? {
     if (line.contains("ytdl_hook", ignoreCase = true)) return null
     val stripped = line
         .replace(MPV_URL_REGEX, "")
-        .replace(Regex("^\\[[^\\]]+]\\s*"), "")
+        .replace(MPV_BRACKET_PREFIX_REGEX, "")
         .replace(MPV_FFMPEG_ADDR_REGEX, "")
         .trim()
         .trimEnd('?', ':', '-')
