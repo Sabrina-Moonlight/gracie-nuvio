@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+
 package com.nuvio.app.features.downloads
 
 import android.content.Context
@@ -76,6 +78,12 @@ internal suspend fun transferAndroidDownload(
                 ensureActive()
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
+                        // Gracie: si el servidor dice que el archivo mide justo lo ya bajado, está completo.
+                        if (response.header("Content-Range")?.trim() == "bytes */$offset") {
+                            onHeaders(offset, validator)
+                            onProgress(offset, offset)
+                            return@async partial
+                        }
                         offset = 0L
                         restarted = true
                         return@use
@@ -231,7 +239,7 @@ private suspend fun transferAndroidP2pDownloadOnEngine(
                 .apply { if (offset > 0L) header("Range", "bytes=$offset-") }.build(),
         )
         // Si se pausa o cancela, se corta la lectura bloqueada al momento.
-        val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { call.cancel() }
+        val cancelHook = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion(onCancelling = true) { call.cancel() }
         val lastDataAt = AtomicLong(System.currentTimeMillis())
         val copiedSoFar = AtomicLong(offset)
         val stalled = AtomicBoolean(false)
@@ -257,6 +265,7 @@ private suspend fun transferAndroidP2pDownloadOnEngine(
             while (true) {
                 var retryFromZero = false
                 try {
+                ensureActive()
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
                         retryFromZero = true
