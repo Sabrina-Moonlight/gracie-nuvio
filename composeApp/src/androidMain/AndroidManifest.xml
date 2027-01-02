@@ -8,13 +8,13 @@
 
     <application>
         <activity
-            android:name="com.nuvio.app.core.ui.RestartHelperActivity"
+            android:name="com.gracie.app.core.ui.RestartHelperActivity"
             android:process=":restart"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
-            android:name="com.nuvio.app.features.downloads.DownloadsTransferJobService"
+            android:name="com.gracie.app.features.downloads.DownloadsTransferJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
         <service

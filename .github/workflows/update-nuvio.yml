@@ -102,6 +102,25 @@ jobs:
           }
           bajar "$VIEJA" /tmp/OLD
           bajar "$NUEVA" /tmp/NEW
+          # Gracie usa com.gracie: se renombra Nuvio igual antes de comparar, o se perderían sus cambios.
+          # com.nuvio.engine, com.nuvio.tv (librerías) y com.nuvio.media (claves guardadas) no se tocan.
+          cat > /tmp/rename.py <<'PY'
+          import os, re, sys
+          txt = re.compile(rb"com([./])nuvio(?![./](?:engine|tv|media)\b)(?![A-Za-z0-9_])")
+          for root in sys.argv[1:]:
+              files = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs]
+              for p in files:
+                  if os.path.islink(p): continue
+                  data = open(p, "rb").read()
+                  if b"\0" not in data[:8192]:
+                      new = txt.sub(rb"com\1gracie", data)
+                      if new != data: open(p, "wb").write(new)
+                  rel = os.path.relpath(p, root).replace(os.sep, "/")
+                  if "/com/nuvio/" in rel and not re.search(r"/com/nuvio/(engine|tv)/", rel):
+                      dst = os.path.join(root, rel.replace("/com/nuvio/", "/com/gracie/"))
+                      os.makedirs(os.path.dirname(dst), exist_ok=True); os.replace(p, dst)
+          PY
+          python3 /tmp/rename.py /tmp/OLD /tmp/NEW
 
       - name: Mezclar los 3 lados
         if: env.SKIP != '1'

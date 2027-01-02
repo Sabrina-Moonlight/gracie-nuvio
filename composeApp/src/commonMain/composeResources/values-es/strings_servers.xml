@@ -62,7 +62,7 @@
     <string name="servers_failure_incomplete">Aún se está revisando la biblioteca de este servidor. Vuelve a intentarlo en unos instantes.</string>
     <string name="servers_failure_remote_playback">Plex solo permite reproducir desde este servidor fuera de su red doméstica con Plex Pass o un Remote Watch Pass.</string>
     <string name="plex_add_description">Inicia sesión con tu cuenta de Plex.</string>
-    <string name="plex_sign_in_subtitle">Inicia sesión en plex.tv. Tu contraseña de Plex nunca se introduce en Nuvio.</string>
+    <string name="plex_sign_in_subtitle">Inicia sesión en plex.tv. Tu contraseña de Plex nunca se introduce en Gracie&apos;s Nuvio.</string>
     <string name="plex_continue">Continuar con Plex</string>
     <string name="plex_browser_waiting">Termina de iniciar sesión en plex.tv y luego vuelve aquí.</string>
     <string name="plex_use_code">Iniciar sesión en otro dispositivo</string>

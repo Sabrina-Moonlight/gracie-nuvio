@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Motor de Usenet de Nuvio</string>
+    <string name="settings_licenses_attributions_usenet_title">Motor de Usenet de Gracie&apos;s Nuvio</string>
     <string name="settings_licenses_attributions_usenet_body">Transmite lanzamientos NZB desde tus proveedores NNTP. Se ejecuta como un programa independiente en este dispositivo; sus avisos de terceros se incluyen con la aplicación.</string>
     <string name="settings_licenses_attributions_usenet_body_ios">Transmite lanzamientos NZB desde tus proveedores NNTP. Está integrado en la aplicación; sus avisos de terceros están en su repositorio.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
@@ -12,7 +12,7 @@
     <string name="usenet_builtin_enabled">Buscar en los indexadores integrados</string>
     <string name="usenet_builtin_description">Encuentra NZB y reprodúcelos directamente con tus proveedores. Las credenciales se quedan en este dispositivo, en este perfil.</string>
     <string name="usenet_notice_title">Usenet integrado</string>
-    <string name="usenet_notice_body">Nuvio se conecta a tus indexadores y proveedores de Usenet directamente desde este dispositivo, con tus propias cuentas. Nada pasa por un servidor de Nuvio ni compartido.\n\n• Tus indexadores y proveedores ven la dirección IP de este dispositivo, como con cualquier otra aplicación que uses.\n• Las claves API y los inicios de sesión se quedan en este dispositivo, en este perfil.\n• Cada búsqueda consume peticiones de API en cada indexador habilitado. Si un indexador tiene límites bajos, dale una prioridad más baja y activa Buscar en prioridades más bajas solo como alternativa.\n• Cada indexador y proveedor sigue aplicando sus propias reglas y límites.</string>
+    <string name="usenet_notice_body">Gracie&apos;s Nuvio se conecta a tus indexadores y proveedores de Usenet directamente desde este dispositivo, con tus propias cuentas. Nada pasa por un servidor de Nuvio ni compartido.\n\n• Tus indexadores y proveedores ven la dirección IP de este dispositivo, como con cualquier otra aplicación que uses.\n• Las claves API y los inicios de sesión se quedan en este dispositivo, en este perfil.\n• Cada búsqueda consume peticiones de API en cada indexador habilitado. Si un indexador tiene límites bajos, dale una prioridad más baja y activa Buscar en prioridades más bajas solo como alternativa.\n• Cada indexador y proveedor sigue aplicando sus propias reglas y límites.</string>
     <string name="usenet_notice_turn_on">Activar</string>
     <string name="usenet_sources_needed">Añade y habilita al menos un proveedor y un indexador para buscar.</string>
     <string name="usenet_sources_save_error">No se pudieron cargar o guardar las fuentes de Usenet. Comprueba el almacenamiento del dispositivo e inténtalo de nuevo.</string>
@@ -132,7 +132,7 @@
     <string name="usenet_addon_name_template">Plantilla del nombre de la fuente</string>
     <string name="usenet_addon_name_insert_variable">Insertar variable</string>
     <string name="usenet_addon_name_preview">Ejemplo: %1$s</string>
-    <string name="usenet_indexer_variable_custom_name">Nombre que introdujiste en Nuvio</string>
+    <string name="usenet_indexer_variable_custom_name">Nombre que introdujiste en Gracie&apos;s Nuvio</string>
     <string name="usenet_indexer_variable_name">Nombre indicado por el indexador o agregador</string>
     <string name="usenet_indexer_variable_aggregator">Agregador que proporcionó el resultado</string>
     <string name="usenet_indexer_variable_host">Nombre de host del indexador o agregador</string>
@@ -234,9 +234,9 @@
     <string name="usenet_prewarm_description">Mantiene el motor listo mientras navegas. Usa más memoria; no se conecta a tus proveedores.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent de búsqueda</string>
-    <string name="usenet_search_user_agent_description">Cómo se identifica Nuvio en las búsquedas en indexadores, las comprobaciones de capacidades y las pruebas de conexión. Cámbialo solo si un indexador pide otro distinto.</string>
+    <string name="usenet_search_user_agent_description">Cómo se identifica Gracie&apos;s Nuvio en las búsquedas en indexadores, las comprobaciones de capacidades y las pruebas de conexión. Cámbialo solo si un indexador pide otro distinto.</string>
     <string name="usenet_download_user_agent">User-Agent de descarga de NZB</string>
-    <string name="usenet_download_user_agent_description">Cómo se identifica Nuvio al descargar NZB. El User-Agent propio de un complemento tiene prioridad. Cámbialo solo si un indexador pide otro distinto.</string>
+    <string name="usenet_download_user_agent_description">Cómo se identifica Gracie&apos;s Nuvio al descargar NZB. El User-Agent propio de un complemento tiene prioridad. Cámbialo solo si un indexador pide otro distinto.</string>
     <string name="usenet_user_agent_default">%1$s (predeterminado)</string>
     <string name="usenet_user_agent_invalid">Usa texto sin formato en una sola línea, de hasta 256 caracteres.</string>
     <string name="usenet_user_agent_reset">Restablecer el valor predeterminado</string>

@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
-            android:name="com.nuvio.android.BackgroundDownloadTestActivity"
+            android:name="com.gracie.android.BackgroundDownloadTestActivity"
             android:exported="true"
             android:theme="@style/Theme.Nuvio" />
     </application>

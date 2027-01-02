@@ -58,7 +58,7 @@ val releaseAbis = if (gracieFastBuild) {
 }
 
 android {
-    namespace = "com.nuvio.android"
+    namespace = "com.gracie.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
